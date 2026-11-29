@@ -87,8 +87,10 @@ test('adding a third grouping dimension automatically shows facet panels', async
     await expect(splitter).toBeVisible();
     await expect.poll(async () => (await builderDock.boundingBox())!.width).toBeCloseTo(originalWidth, 0);
 
-    await expect(page.getByRole('button', { name: 'Watch how Question Builder works' })).toBeVisible();
-    await page.getByRole('button', { name: 'Watch how Question Builder works' }).click();
+    // The walkthrough lives in the builder's More menu.
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Watch how Question Builder works' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Watch how Question Builder works' }).click();
     const guide = page.getByRole('dialog', { name: /Build a useful visual in under two minutes/i });
     await expect(guide).toBeVisible();
     await expect(guide.locator('video')).toHaveAttribute('poster', '/tutorials/question-builder-guide-poster.png');
@@ -162,6 +164,9 @@ test('adding a third grouping dimension automatically shows facet panels', async
 
     // Combined creates four color series. Value labels for the third and
     // fourth series must remain black, not inherit pink/orange bar colors.
+    // Close the Options pop-up so it doesn't cover the chart's controls.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.qi-builder-options-panel')).toBeHidden();
     await page.getByRole('button', { name: 'Combined', exact: true }).click();
     // Combined opens as stacked bars (totals labelled); the per-series label
     // colours are checked on the grouped view, where every bar has a label.

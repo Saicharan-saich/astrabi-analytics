@@ -16,6 +16,7 @@ import { FormatPanel } from './FormatPanel';
 import { QuestionBuilderVideoGuide } from './QuestionBuilderVideoGuide';
 import { AskInWords } from './AskInWords';
 import { QuestionShelf } from './QuestionShelf';
+import { MoreMenu } from './MoreMenu';
 import { ChangeExplainer } from './ChangeExplainer';
 import { canExplainChange } from '../services/explainChange';
 import { nextQuestions } from '../utils/nextQuestions';
@@ -559,6 +560,13 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         if (!packSetup) return;
         useSetupStore.getState().saveSetup({ ...packSetup, questions, updatedAt: Date.now() });
     }, [packSetup]);
+    const [videoGuideOpen, setVideoGuideOpen] = useState(false);
+    /** Run the question again; for live data, fetch the latest first (the new data re-runs it). */
+    const rerunQuestion = async () => {
+        if (!lastRunConfig) return;
+        if (dataset.connectionMode === 'live' && onLiveRefresh) { await onLiveRefresh(); return; }
+        handleRun(lastRunConfig, { recordHistory: false });
+    };
     /** A question typed in words: the Calc tab follows the question, then it runs. */
     const askedInWords = (config: Record<string, unknown>, calculation: TableCalculation | null) => {
         if (formatting && onUpdateFormatting) {
@@ -908,7 +916,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                     {isBuilderCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
                 </button>
 
-                <QuestionBuilderVideoGuide />
+                <QuestionBuilderVideoGuide open={videoGuideOpen} onOpenChange={setVideoGuideOpen} hideTrigger />
 
                 <button
                     type="button"
@@ -1027,41 +1035,17 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                     >Labels {effectiveDataLabelMode(formatting) === 'off' ? 'Off' : effectiveDataLabelMode(formatting) === 'all' ? 'All' : '1st'}</button>
                 )}
 
-                {/* X/Y Axis Toggles */}
-                {result && !error && contentTab === 'visual' && formatting && onUpdateFormatting && (
-                    <div className="qi-cmd-segmented flex items-center" role="group" aria-label="Axes">
-                        <span className="qi-cmd-caption">Axes</span>
-                        <button
-                            onClick={() => onUpdateFormatting({ ...formatting, showXAxis: !(formatting.showXAxis ?? formatting.showAxis ?? false) })}
-                            aria-pressed={Boolean(formatting.showXAxis ?? formatting.showAxis ?? false)}
-                            className={(formatting.showXAxis ?? formatting.showAxis ?? false) ? 'is-active' : ''}
-                            title="Toggle X-Axis visibility"
-                        >X</button>
-                        <button
-                            onClick={() => onUpdateFormatting({ ...formatting, showYAxis: !(formatting.showYAxis ?? formatting.showAxis ?? false) })}
-                            aria-pressed={Boolean(formatting.showYAxis ?? formatting.showAxis ?? false)}
-                            className={(formatting.showYAxis ?? formatting.showAxis ?? false) ? 'is-active' : ''}
-                            title="Toggle Y-Axis visibility"
-                        >Y</button>
-                    </div>
-                )}
-
                 {/* Compact KPI + Actions */}
-                {result && !error && (
+                {(
                     <div className="qi-builder-actions-toolbar flex flex-wrap items-center gap-1.5 min-w-0 ml-auto">
                         {/* Actions stay beside the workspace tabs; the redundant summary now lives in the result view. */}
-                        {/* Export */}
-                        <button onClick={exportToCSV} className="qi-cmd-button qi-cmd-csv" aria-label="Export CSV" title="Download the numbers as a CSV file (opens in Excel)">
-                            <Download className="w-4 h-4" /><span className="qi-cmd-label">CSV</span>
-                        </button>
-
                         {/* Cancel Edit button — only in edit mode */}
-                        {editingItemId && onCancelEdit && (
+                        {result && !error && editingItemId && onCancelEdit && (
                             <button onClick={onCancelEdit} className="qi-cmd-button" title="Cancel editing and return to Dashboard">
                                 <X className="w-4 h-4" /> Cancel
                             </button>
                         )}
-                        {(onPin || (editingItemId && onSaveBackToDashboard)) && (
+                        {result && !error && (onPin || (editingItemId && onSaveBackToDashboard)) && (
                             <button onClick={() => {
                                 const firstCol = tableData.columns[0];
                                 let pinResult: AnalysisResult;
@@ -1115,28 +1099,6 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                 <Pin className="w-4 h-4 mr-1" /> {editingItemId ? 'Save to Dashboard' : showGrowthChart && tableData.columns.length > 0 ? 'Pin Calculated' : 'Pin'}
                             </button>
                         )}
-                        <button
-                            onClick={async () => {
-                                if (!lastRunConfig) return;
-                                // If live mode, refresh the dataset — the useEffect on dataset.version
-                                // will automatically re-run the analysis once the worker completes
-                                if (dataset.connectionMode === 'live' && onLiveRefresh) {
-                                    await onLiveRefresh();
-                                    return; // Don't call handleRun here — wait for dataset.version change
-                                }
-                                // Import mode: just re-run with current data
-                                handleRun(lastRunConfig, { recordHistory: false });
-                            }}
-                            disabled={isLiveRefreshing}
-                            aria-label={isLiveRefreshing ? 'Refreshing' : 'Refresh'}
-                            className={`qi-cmd-icon ${dataset.connectionMode === 'live' ? 'is-live' : ''}`}
-                            title={dataset.connectionMode === 'live'
-                                ? 'Refresh — fetch latest data from live database & re-run query'
-                                : 'Refresh — re-run current query'
-                            }
-                        >
-                            {isLiveRefreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                        </button>
                         {dataset.connectionMode === 'live' && onScheduleChange && (
                             <RefreshSchedulerDropdown
                                 schedule={refreshSchedule}
@@ -1144,14 +1106,24 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                 isRefreshing={isLiveRefreshing || false}
                             />
                         )}
-                        <button
-                            onClick={handleReset}
-                            className="qi-cmd-icon is-danger"
-                            aria-label="Reset"
-                            title="Reset — clear all results and start fresh"
-                        >
-                            <RotateCcw className="w-4 h-4" />
-                        </button>
+                        {isLiveRefreshing && <span className="qi-cmd-icon" role="status" aria-label="Refreshing"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /></span>}
+                        <MoreMenu
+                            label="More actions"
+                            items={[
+                                ...(result && !error && contentTab === 'visual' && formatting && onUpdateFormatting ? [
+                                    { label: 'Show the X axis', checked: Boolean(formatting.showXAxis ?? formatting.showAxis ?? false), onSelect: () => onUpdateFormatting({ ...formatting, showXAxis: !(formatting.showXAxis ?? formatting.showAxis ?? false) }) },
+                                    { label: 'Show the Y axis', checked: Boolean(formatting.showYAxis ?? formatting.showAxis ?? false), onSelect: () => onUpdateFormatting({ ...formatting, showYAxis: !(formatting.showYAxis ?? formatting.showAxis ?? false) }) },
+                                ] : []),
+                                ...(result && !error ? [
+                                    { label: 'Download the numbers (CSV)', ariaLabel: 'Export CSV', icon: <Download className="h-3.5 w-3.5" />, onSelect: exportToCSV, separatorBefore: true },
+                                    { label: dataset.connectionMode === 'live' ? 'Fetch the latest data and run again' : 'Run the question again', ariaLabel: 'Refresh', icon: <RefreshCw className="h-3.5 w-3.5" />, disabled: isLiveRefreshing || !lastRunConfig, onSelect: rerunQuestion },
+                                ] : []),
+                                { label: 'Watch how Question Builder works', icon: <Play className="h-3.5 w-3.5" />, onSelect: () => setVideoGuideOpen(true), separatorBefore: true },
+                                ...(result && !error ? [
+                                    { label: 'Start over', ariaLabel: 'Reset', icon: <RotateCcw className="h-3.5 w-3.5" />, onSelect: handleReset, danger: true, separatorBefore: true },
+                                ] : []),
+                            ]}
+                        />
                     </div>
                 )}
             </div>
@@ -1213,14 +1185,6 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
 
                 {result && !error && !isLoading && (
                     <>
-                        {currentStarter && starters.length > 1 && (
-                            <nav className="qi-builder-starters" aria-label="Other starting points">
-                                <span>Or try</span>
-                                {starters.filter(starter => starter !== currentStarter).map(starter => (
-                                    <button key={starter.label} type="button" onClick={() => runStarter(starter.config)}>{starter.label}</button>
-                                ))}
-                            </nav>
-                        )}
                         <section className="qi-builder-answer qi-builder-headline mb-2 shrink-0" aria-label="Your answer in words" aria-live="polite">
                             <h2 className="qi-builder-headline-title">{headlineQuestion(describeBuilderQuestion({ ...(lastRunConfig || result.config), aggregation: result.config?.aggregation || lastRunConfig?.aggregation }))}</h2>
                             {result.notices?.map(notice => (
@@ -1231,34 +1195,45 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                             )}
                             <AnswerCheckStrip check={answerCheck} />
                             <AnswerWarnings warnings={warningsNow} onFix={config => runStarter(config)} />
-                            {lastRunConfig?.dimension && lastRunConfig?.metric && !result.error && result.data?.length > 0 && !['pie', 'doughnut', 'kpiCard', 'gauge', 'treemap', 'map', 'table', 'scatter'].includes(String(chartType)) && !(lastRunConfig.comparison && lastRunConfig.comparison !== 'none') && (
-                                <TargetStrip
-                                    dataset={dataset}
-                                    config={lastRunConfig}
-                                    result={result}
-                                    target={formatting?.target}
-                                    onSetTarget={target => onUpdateFormatting?.({ ...(formatting || {}), target } as any)}
-                                    onCompareBudget={column => runStarter({ ...lastRunConfig, secondaryMetrics: [...(lastRunConfig.secondaryMetrics || []), column], secondaryMetricVisuals: { ...(lastRunConfig.secondaryMetricVisuals || {}), [column]: 'line' } })}
-                                />
-                            )}
-                            {lastRunConfig && !(formatting?.tableCalculations || []).some(c => c !== 'none') && canExplainChange(lastRunConfig, result) && (
-                                <ChangeExplainer
-                                    dataset={dataset}
-                                    config={lastRunConfig}
-                                    result={result}
-                                    run={config => runAnalysis(dataset, { ...toQuery({ ...config, comparison: '' }), tableCalculations: [] })}
-                                    onShowSplit={grouping => runStarter({ ...lastRunConfig, secondaryDimensions: [grouping], limit: 0 })}
-                                />
-                            )}
-                            {quickStarts.length > 0 && (
-                                <div className="qi-builder-quickstarts" role="group" aria-label="Ask next">
-                                    <Sparkles className="w-3.5 h-3.5" aria-hidden />
-                                    <span>Next</span>
-                                    {quickStarts.map(option => (
-                                        <button key={option.label} type="button" className="qi-quickstart" title={option.why} onClick={() => runStarter(option.config)}>{option.label}</button>
-                                    ))}
-                                </div>
-                            )}
+                            {/* Everything to do next, in one quiet row: why it changed, a target, follow-up questions. */}
+                            <div className="qi-answer-actions">
+                                {lastRunConfig?.dimension && lastRunConfig?.metric && !result.error && result.data?.length > 0 && !['pie', 'doughnut', 'kpiCard', 'gauge', 'treemap', 'map', 'table', 'scatter'].includes(String(chartType)) && !(lastRunConfig.comparison && lastRunConfig.comparison !== 'none') && (
+                                    <TargetStrip
+                                        dataset={dataset}
+                                        config={lastRunConfig}
+                                        result={result}
+                                        target={formatting?.target}
+                                        onSetTarget={target => onUpdateFormatting?.({ ...(formatting || {}), target } as any)}
+                                        onCompareBudget={column => runStarter({ ...lastRunConfig, secondaryMetrics: [...(lastRunConfig.secondaryMetrics || []), column], secondaryMetricVisuals: { ...(lastRunConfig.secondaryMetricVisuals || {}), [column]: 'line' } })}
+                                    />
+                                )}
+                                {lastRunConfig && !(formatting?.tableCalculations || []).some(c => c !== 'none') && canExplainChange(lastRunConfig, result) && (
+                                    <ChangeExplainer
+                                        dataset={dataset}
+                                        config={lastRunConfig}
+                                        result={result}
+                                        run={config => runAnalysis(dataset, { ...toQuery({ ...config, comparison: '' }), tableCalculations: [] })}
+                                        onShowSplit={grouping => runStarter({ ...lastRunConfig, secondaryDimensions: [grouping], limit: 0 })}
+                                    />
+                                )}
+                                {quickStarts.length > 0 && (
+                                    <div className="qi-builder-quickstarts" role="group" aria-label="Ask next">
+                                        <Sparkles className="w-3.5 h-3.5" aria-hidden />
+                                        <span>Next</span>
+                                        {quickStarts.map(option => (
+                                            <button key={option.label} type="button" className="qi-quickstart" title={option.why} onClick={() => runStarter(option.config)}>{option.label}</button>
+                                        ))}
+                                    </div>
+                                )}
+                                {currentStarter && starters.length > 1 && (
+                                    <nav className="qi-builder-starters" aria-label="Other starting points">
+                                        <span>Or try</span>
+                                        {starters.filter(starter => starter !== currentStarter).map(starter => (
+                                            <button key={starter.label} type="button" onClick={() => runStarter(starter.config)}>{starter.label}</button>
+                                        ))}
+                                    </nav>
+                                )}
+                            </div>
                         </section>
                         {/* â”€â”€â”€ VISUAL TAB â”€â”€â”€ */}
                         {contentTab === 'visual' && (

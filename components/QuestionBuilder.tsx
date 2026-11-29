@@ -225,6 +225,22 @@ export const QuestionBuilder: React.FC<QuestionBuilderProps> = ({
         setShowFilterMenu(false);
     }, [activeBuilderTab]);
 
+    // Options is a pop-up: Escape or a click elsewhere closes it (a click in
+    // one of its own drop-down lists doesn't).
+    useEffect(() => {
+        if (!showOptions) return;
+        // Escape first closes an open drop-down list inside it; the next Escape closes Options.
+        const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('[role="listbox"]')) setShowOptions(false); };
+        const onDown = (event: MouseEvent) => {
+            const target = event.target as Element | null;
+            if (!target?.closest || target.closest('.qi-builder-options-panel, .qi-dropdown-surface, [role="listbox"], [role="option"], [data-options-trigger]')) return;
+            setShowOptions(false);
+        };
+        document.addEventListener('keydown', onKey, true);
+        document.addEventListener('mousedown', onDown);
+        return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown); };
+    }, [showOptions]);
+
     // Computed: is the current grouping a time grain?
     const isTimeDimension = !!timeGrain;
     // Effective dimension sent to the engine (timeGrain takes priority)
@@ -1322,6 +1338,7 @@ export const QuestionBuilder: React.FC<QuestionBuilderProps> = ({
                         {/* Options button */}
                         {activeBuilderTab === 'build' && <button
                             ref={optionsButtonRef}
+                            data-options-trigger
                             onClick={() => setShowOptions(!showOptions)}
                             className={`qi-chip-button flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold tracking-wider uppercase rounded-xl border transition-colors duration-150 ${showOptions ? 'is-active' : ''}`}
                             aria-expanded={showOptions}

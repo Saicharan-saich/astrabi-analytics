@@ -5,8 +5,14 @@ import { BookOpen, CirclePlay, Keyboard, X } from 'lucide-react';
 const VIDEO_SRC = '/tutorials/question-builder-guide.webm';
 const POSTER_SRC = '/tutorials/question-builder-guide-poster.png';
 
-export const QuestionBuilderVideoGuide: React.FC = () => {
-    const [isOpen, setIsOpen] = useState(false);
+/**
+ * The narrated walkthrough. Opens from its own button, or from elsewhere
+ * (the builder's More menu) through `open` / `onOpenChange` with `hideTrigger`.
+ */
+export const QuestionBuilderVideoGuide: React.FC<{ open?: boolean; onOpenChange?: (open: boolean) => void; hideTrigger?: boolean }> = ({ open, onOpenChange, hideTrigger = false }) => {
+    const [ownOpen, setOwnOpen] = useState(false);
+    const isOpen = open ?? ownOpen;
+    const setIsOpen = (value: boolean) => { if (open === undefined) setOwnOpen(value); onOpenChange?.(value); };
     const closeButtonRef = useRef<HTMLButtonElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -44,7 +50,7 @@ export const QuestionBuilderVideoGuide: React.FC = () => {
 
     return (
         <>
-            <button
+            {!hideTrigger && <button
                 ref={triggerRef}
                 type="button"
                 onClick={() => setIsOpen(true)}
@@ -54,7 +60,7 @@ export const QuestionBuilderVideoGuide: React.FC = () => {
                 title="Watch the narrated Question Builder walkthrough"
             >
                 <CirclePlay className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </button>}
 
             {isOpen && ReactDOM.createPortal(
                 <div

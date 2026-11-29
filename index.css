@@ -6207,3 +6207,90 @@ html.dark .qi-builder-needs { color: #fbbf24; }
 .qi-ask-chip.is-calc { border-color: rgb(16 185 129 / .5); }
 .qi-ask-source { flex-basis: 100%; font-size: 11.5px; color: var(--text-tertiary); }
 .qi-ask-read > svg { color: var(--color-primary); }
+
+/* ═══ Question Builder, simplified ═════════════════════════════════════════
+   One quiet look: fewer borders and colours, less-used actions behind
+   "More", next steps in one row. Every option is still there. */
+
+/* "More" menus */
+.qi-more { position: relative; display: inline-flex; }
+.qi-more-trigger { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--text-secondary); border: 1px solid transparent; transition: background-color .12s, color .12s; }
+.qi-more-trigger:hover, .qi-more-trigger.is-open { background: var(--bg-hover); color: var(--text-primary); }
+.qi-more-trigger:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.qi-more-menu { position: absolute; top: calc(100% + 6px); z-index: 60; min-width: 230px; padding: 5px; border-radius: 12px; border: 1px solid var(--border-default); background: var(--bg-surface); box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08); }
+.qi-more-menu.is-right { right: 0; }
+.qi-more-menu.is-left { left: 0; }
+.qi-more-item { display: flex; width: 100%; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-primary); text-align: left; }
+.qi-more-item:hover:not(:disabled), .qi-more-item:focus-visible { background: var(--bg-hover); outline: none; }
+.qi-more-item:disabled { opacity: .45; cursor: default; }
+.qi-more-item.is-danger { color: var(--color-danger, #dc2626); }
+.qi-more-icon { display: grid; place-items: center; width: 16px; color: var(--text-tertiary); }
+.qi-more-item.is-danger .qi-more-icon { color: inherit; }
+.qi-more-sep { height: 1px; margin: 4px 6px; background: var(--border-default); }
+
+/* The answer: title, one line of findings, then a single row of next steps */
+.qi-builder-headline-title { font-size: 18px; }
+.qi-builder-headline .qi-check { margin: 6px 0 0; }
+.qi-builder-headline .qi-check:is(.is-verified, .is-partial, .is-pending, .is-idle) { padding: 0; border: 0; background: transparent; font-size: 12.5px; }
+.qi-builder-headline .qi-check:is(.is-verified, .is-partial) .qi-check-line p { color: var(--text-secondary); }
+.qi-builder-headline .qi-check:is(.is-verified, .is-partial) .qi-check-line p strong { color: var(--text-primary); font-weight: 600; }
+.qi-builder-headline .qi-check:is(.is-verified, .is-partial) .qi-check-body { margin-top: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-default); background: var(--bg-surface); }
+.qi-builder-headline .qi-warn { margin-top: 8px; }
+.qi-answer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.qi-answer-actions:empty { display: none; }
+.qi-answer-actions > .qi-why { order: 1; margin: 0; }
+.qi-answer-actions > .qi-target { order: 2; margin: 0; }
+.qi-answer-actions > .qi-builder-quickstarts { order: 3; margin: 0; }
+.qi-answer-actions > .qi-builder-starters { order: 4; margin: 0; }
+/* An open explanation or target form takes the whole width, below the chips. */
+.qi-answer-actions > .qi-why:has(.qi-why-panel, .qi-why-period) { order: 10; flex-basis: 100%; }
+.qi-answer-actions > .qi-target:has(.qi-target-form, .qi-target-read) { order: 11; flex-basis: 100%; }
+.qi-answer-actions .qi-why-btn,
+.qi-answer-actions .qi-target-add,
+.qi-answer-actions .qi-quickstart,
+.qi-answer-actions .qi-builder-starters button {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid var(--border-default); background: var(--bg-surface); color: var(--text-primary);
+  font-size: 12.5px; font-weight: 500; transform: none;
+}
+.qi-answer-actions .qi-why-btn svg, .qi-answer-actions .qi-target-add svg { color: var(--text-tertiary); }
+.qi-answer-actions :is(.qi-why-btn, .qi-target-add, .qi-quickstart, .qi-builder-starters button):hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary); background: var(--bg-surface); transform: none; }
+.qi-answer-actions .qi-builder-quickstarts, .qi-answer-actions .qi-builder-starters { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qi-answer-actions .qi-builder-quickstarts > svg { display: none; }
+.qi-answer-actions .qi-builder-quickstarts > span, .qi-answer-actions .qi-builder-starters > span { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--text-tertiary); }
+
+/* The chart card: one row of controls */
+:root:is(.light, .dark) .qi-visual-toolbar { gap: 6px !important; padding: 8px 10px !important; }
+:root:is(.light, .dark) .qi-visual-toolbar .qi-chart-suggestions { border: 0; padding: 0; }
+:root:is(.light, .dark) .qi-visual-toolbar .qi-chart-suggestion { padding: 3px 10px; font-size: 12px; color: var(--text-secondary); background: transparent; border-color: transparent; }
+:root:is(.light, .dark) .qi-visual-toolbar .qi-chart-suggestion:hover { background: var(--bg-hover); border-color: transparent; color: var(--text-primary); }
+.qi-viz-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color .12s, color .12s; }
+.qi-viz-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.qi-viz-btn.is-active { background: var(--accent); color: var(--accent-foreground); }
+.qi-viz-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.qi-viz-labels-icon { display: grid; place-items: center; height: 16px; padding: 0 3px; border: 1px solid currentColor; border-radius: 4px; font: 600 10px/1 ui-monospace, monospace; }
+.qi-viz-badge { padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 11px; }
+:root:is(.light, .dark) .qi-chart-type-trigger { padding: 6px 10px !important; border-radius: 8px !important; font-weight: 600 !important; }
+
+/* The question panel: no repeated title, saved questions in one line */
+@media (min-width: 1180px) {
+  :root:is(.light, .dark) .qi-builder-dock .qi-question-builder { padding-top: 0.9rem !important; }
+  :root:is(.light, .dark) .qi-builder-dock .qi-question-builder::before { content: none !important; display: none !important; }
+}
+.qi-shelf { gap: 6px; margin-bottom: 10px; }
+.qi-shelf-bar { gap: 4px; }
+.qi-shelf-save-btn, .qi-shelf-tab { padding: 3px 9px; border-color: transparent; background: transparent; font-weight: 500; color: var(--text-secondary); }
+.qi-shelf-save-btn { color: var(--color-primary); border-color: transparent; }
+.qi-shelf-save-btn:hover:not(:disabled), .qi-shelf-tab:hover { background: var(--bg-hover); border-color: transparent; }
+.qi-shelf-tab.is-open { background: var(--accent); border-color: transparent; color: var(--accent-foreground); }
+.qi-ask { gap: 6px; margin-bottom: 8px; }
+.qi-ask-read { gap: 4px; font-size: 11.5px; }
+.qi-ask-chip { padding: 2px 7px; font-weight: 500; }
+:root:is(.light, .dark) .qi-more-item { border: 0 !important; background: transparent !important; box-shadow: none !important; white-space: nowrap; }
+:root:is(.light, .dark) .qi-more-item:hover:not(:disabled), :root:is(.light, .dark) .qi-more-item:focus-visible { background: var(--bg-hover) !important; }
+:root:is(.light, .dark) .qi-more-trigger { border-color: transparent !important; background: transparent !important; }
+:root:is(.light, .dark) .qi-more-trigger:hover, :root:is(.light, .dark) .qi-more-trigger.is-open { background: var(--bg-hover) !important; }
+.qi-ask-read { position: relative; padding-right: 22px; }
+.qi-ask-read .qi-ask-close { position: absolute; top: 0; right: 0; margin: 0; }
+:root:is(.light, .dark) .qi-visual-toolbar .qi-chart-suggestion.is-active { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
+.qi-explore-hint-line { margin: 0 0 6px !important; font-size: 11.5px !important; color: var(--text-tertiary) !important; }

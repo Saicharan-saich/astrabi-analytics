@@ -40,13 +40,13 @@ export const ChangeExplainer: React.FC<{
                     {state === 'working' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <HelpCircle className="h-3.5 w-3.5" aria-hidden />}
                     Why did it change?
                 </button>
-                <label className="qi-why-period">
+                {state !== 'idle' && <label className="qi-why-period">
                     <span>Into</span>
                     <select value={toKey} aria-label="Period to explain" onChange={e => { setToKey(e.target.value); if (state === 'done') void go(e.target.value); }}>
                         {periods.slice(1).map(p => <option key={p.key} value={p.key}>{periodLabel(p.key)}</option>)}
                     </select>
                     <span>from the period before</span>
-                </label>
+                </label>}
                 {state === 'done' && (
                     <button type="button" className="qi-why-close" aria-label="Hide why it changed" onClick={() => { setState('idle'); setAnswer(null); }}><X className="h-3 w-3" aria-hidden /></button>
                 )}

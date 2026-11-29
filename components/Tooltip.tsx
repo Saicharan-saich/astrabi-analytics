@@ -18,7 +18,8 @@ export const Tooltip: React.FC<TooltipProps> = ({
     text,
     children,
     position = 'top',
-    delay = 300,
+    // Long enough that tips don't flash up while moving across the controls.
+    delay = 650,
     maxWidth = 420,
 }) => {
     const [visible, setVisible] = useState(false);
