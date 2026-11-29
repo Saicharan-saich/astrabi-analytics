@@ -6294,5 +6294,3 @@ html.dark .qi-builder-needs { color: #fbbf24; }
 .qi-ask-read .qi-ask-close { position: absolute; top: 0; right: 0; margin: 0; }
 :root:is(.light, .dark) .qi-visual-toolbar .qi-chart-suggestion.is-active { background: var(--accent); color: var(--accent-foreground); border-color: transparent; }
 .qi-explore-hint-line { margin: 0 0 6px !important; font-size: 11.5px !important; color: var(--text-tertiary) !important; }
-/* The chart type already on screen is named in the picker; don't repeat it as a chip. */
-:root:is(.light, .dark) .qi-visual-toolbar .qi-chart-suggestion.is-active { display: none; }

@@ -2666,15 +2666,16 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                         <div className="qi-chart-suggestions flex min-w-0 items-center gap-1 overflow-x-auto" role="group" aria-label="Other ways to show this result">
                             {chartSuggestions.suggestions.slice(0, 4).map((suggestion, index) => {
                                 const Icon = CHART_TYPE_OPTIONS.flatMap(group => group.items).find(item => item.id === suggestion.type)?.icon || BarChart2;
-                                const active = isShownAs(suggestion.type);
+                                // The chart on screen is named in the picker; don't repeat it as a chip.
+                                if (isShownAs(suggestion.type)) return null;
                                 return (
                                     <button
                                         key={suggestion.type}
                                         type="button"
-                                        onClick={() => { if (!active) onChartTypeChange(suggestion.type); }}
-                                        aria-pressed={active}
+                                        onClick={() => onChartTypeChange(suggestion.type)}
+                                        aria-pressed={false}
                                         title={`${suggestion.label} — ${suggestion.reason}${index === 0 ? ' (best fit)' : ''}`}
-                                        className={`qi-chart-suggestion flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium ${active ? 'is-active' : ''}`}
+                                        className="qi-chart-suggestion flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium"
                                     >
                                         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                                         <span>{suggestion.label}</span>

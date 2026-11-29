@@ -171,7 +171,7 @@ test('adding a third grouping dimension automatically shows facet panels', async
     // Combined opens as stacked bars (totals labelled); the per-series label
     // colours are checked on the grouped view, where every bar has a label.
     await page.locator('.qi-visual-stage button[title^="Grouped bars"]').click();
-    await expect(page.locator('.qi-visual-stage button[title^="Grouped bars"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.qi-visual-stage .qi-chart-type-trigger')).toContainText('Grouped Bar');
     await page.locator('.qi-visual-stage button[title="Hide labels"]').click();
     await page.evaluate(() => { (window as any).__qiValueLabelInks = []; });
     await page.locator('.qi-visual-stage button[title="Show labels for all series"]').click();
