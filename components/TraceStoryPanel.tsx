@@ -30,7 +30,7 @@ export const TraceStoryPanel: React.FC<TraceStoryPanelProps> = ({ story, questio
           {story.steps.map((step, index) => (
             <li key={`${step.kind}-${index}`} className="relative grid grid-cols-[2.25rem_1fr] gap-3 pb-5 last:pb-0">
               {index < story.steps.length - 1 && <div className={`absolute left-[1.08rem] top-9 h-[calc(100%-1.25rem)] w-px ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />}
-              <div className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border text-xs font-black ${isDark ? 'border-violet-500/30 bg-[#151929] text-violet-300' : 'border-violet-200 bg-violet-50 text-violet-700'}`}>
+              <div className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border text-xs font-black ${isDark ? 'border-violet-500/30 bg-[#201c17] text-violet-300' : 'border-violet-200 bg-violet-50 text-violet-700'}`}>
                 {index + 1}
               </div>
               <div className={`rounded-xl border p-4 ${isDark ? 'border-white/[0.07] bg-black/10' : 'border-slate-100 bg-slate-50/70'}`}>

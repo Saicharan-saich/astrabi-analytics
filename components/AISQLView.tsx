@@ -620,7 +620,7 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
                                 <div className="qi-chat-empty-mark"><Sparkles className="h-6 w-6" aria-hidden /></div>
                                 {welcome || !history.length ? (
                                     <>
-                                        <h3>Ask your data and start your business analysis journey</h3>
+                                        <h3 className="font-display">Ask your data and start your business analysis journey</h3>
                                         <p>Type a question the way you would ask a colleague. You get the answer as a chart and a short explanation, and you can keep asking from there.</p>
                                         <ol className="qi-chat-steps" aria-label="How AI SQL works">
                                             <li><MessageCircleQuestion className="h-4 w-4" aria-hidden /><span><strong>Ask in your own words</strong>“{examples[0] || 'What were my total sales last month?'}”</span></li>

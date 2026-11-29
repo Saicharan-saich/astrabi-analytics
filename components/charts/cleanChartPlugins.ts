@@ -47,11 +47,13 @@ export const doughnutCenterPlugin = {
         ctx.textBaseline = 'middle';
 
         // Fit the headline inside ~75% of the hole's diameter.
-        let size = Math.min(30, Math.max(14, inner * 0.42));
-        ctx.font = `700 ${size}px ${family}`;
+        // Studio: the big figure is set in the display serif.
+        const display = `Fraunces, Georgia, Cambria, serif`;
+        let size = Math.min(32, Math.max(14, inner * 0.44));
+        ctx.font = `500 ${size}px ${display}`;
         while (size > 12 && ctx.measureText(options.text).width > inner * 1.5) {
             size -= 1;
-            ctx.font = `700 ${size}px ${family}`;
+            ctx.font = `500 ${size}px ${display}`;
         }
         const captionSize = Math.max(10, Math.round(size * 0.42));
         const gap = options.caption ? captionSize * 0.75 : 0;

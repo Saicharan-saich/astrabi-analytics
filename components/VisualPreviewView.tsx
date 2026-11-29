@@ -375,7 +375,7 @@ export const VisualPreviewView: React.FC<VisualPreviewViewProps> = ({
 
       {/* ── Details workspace header: diagnostics and actions stay separate ── */}
       {workspaceMode === 'details' && (
-      <div id="ai-sql-details-workspace" role="region" aria-label="Answer details" className={`flex items-center justify-between px-5 py-3 border-b shrink-0 ${isDark ? 'border-white/[0.06] bg-[#0d1117]' : 'border-gray-200 bg-white'}`}>
+      <div id="ai-sql-details-workspace" role="region" aria-label="Answer details" className={`flex items-center justify-between px-5 py-3 border-b shrink-0 ${isDark ? 'border-white/[0.06] bg-[#171411]' : 'border-gray-200 bg-white'}`}>
         <div className="flex items-center gap-3 min-w-0">
           <button aria-label={drillDown ? 'Return to original answer' : 'Back to AI SQL'} onClick={() => { if (drillDown) { setDrillDown(null); } else { onBack(); } }} className={`p-2 rounded-lg transition-colors ${isDark ? 'hover:bg-white/10' : 'hover:bg-gray-100'}`}><ArrowLeft className="w-4 h-4" /></button>
           <div className="min-w-0">
@@ -485,7 +485,7 @@ export const VisualPreviewView: React.FC<VisualPreviewViewProps> = ({
 
       {/* ── Result tools: the complete workspace requested by the user ── */}
       {workspaceMode === 'details' && (
-      <div role="tablist" aria-label="Answer detail sections" className={`flex items-center gap-2 px-5 py-2 border-b shrink-0 ${isDark ? 'border-white/[0.06] bg-[#0f1219]/50' : 'bg-gray-50/50 border-gray-100'}`}>
+      <div role="tablist" aria-label="Answer detail sections" className={`flex items-center gap-2 px-5 py-2 border-b shrink-0 ${isDark ? 'border-white/[0.06] bg-[#1b1814]/50' : 'bg-gray-50/50 border-gray-100'}`}>
         <button role="tab" aria-selected={detailsSection === 'overview'} aria-controls="ai-sql-details-overview" onClick={() => setDetailsSection('overview')} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-[13px] font-bold transition-all ${detailsSection === 'overview' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-400/30' : 'text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700/50'}`}><Database className="w-3.5 h-3.5" /> Overview</button>
         <button role="tab" aria-selected={detailsSection === 'workspace' && activeTab === 'chart'} aria-controls="ai-sql-result-workspace" onClick={() => { setActiveTab('chart'); setDetailsSection('workspace'); }} className={tabBtnClass('chart')}>
           {activeDimensionOnly ? <ListChecks className="w-3.5 h-3.5" /> : <BarChart2 className="w-3.5 h-3.5" />} {activeDimensionOnly ? 'List' : 'Chart'}
@@ -706,12 +706,12 @@ export const VisualPreviewView: React.FC<VisualPreviewViewProps> = ({
 
         {/* ── Side Panels ─────────────────────────────── */}
         {!activeDimensionOnly && (workspaceMode === 'result' || detailsSection === 'workspace') && isFormatPanelOpen && (
-          <div className={`w-[320px] shrink-0 border-l overflow-hidden ${isDark ? 'border-white/[0.06] bg-[#0f1219]' : 'border-gray-200 bg-white'}`}>
+          <div className={`w-[320px] shrink-0 border-l overflow-hidden ${isDark ? 'border-white/[0.06] bg-[#1b1814]' : 'border-gray-200 bg-white'}`}>
             <FormatPanel embedded formatting={localFormatting} onUpdateFormatting={updateFormatting} onClose={() => setIsFormatPanelOpen(false)} chartType={chartType} />
           </div>
         )}
         {!activeDimensionOnly && (workspaceMode === 'result' || detailsSection === 'workspace') && isAnalyticsPanelOpen && (
-          <div className={`w-72 shrink-0 border-l overflow-y-auto ${isDark ? 'border-white/[0.06] bg-[#0f1219]' : 'border-gray-200 bg-white'}`}>
+          <div className={`w-72 shrink-0 border-l overflow-y-auto ${isDark ? 'border-white/[0.06] bg-[#1b1814]' : 'border-gray-200 bg-white'}`}>
             <div className="p-4 border-b border-gray-100 dark:border-white/5">
               <div className="flex justify-between items-center">
                 <h3 className="font-bold text-sm flex items-center gap-2"><Activity className="w-4 h-4 text-emerald-500" /> Analytics</h3>
@@ -898,7 +898,7 @@ export const VisualPreviewView: React.FC<VisualPreviewViewProps> = ({
 
       {/* ── Follow-Up Question Bar ──────────────────────── */}
       {workspaceMode === 'details' && detailsSection === 'overview' && (
-      <div className={`flex items-center gap-2 px-4 py-2.5 border-t shrink-0 ${isDark ? 'border-white/[0.06] bg-[#0d1117]' : 'border-gray-200 bg-white'}`}>
+      <div className={`flex items-center gap-2 px-4 py-2.5 border-t shrink-0 ${isDark ? 'border-white/[0.06] bg-[#171411]' : 'border-gray-200 bg-white'}`}>
         <MessageSquare className="w-4 h-4 text-indigo-400 shrink-0" />
         <input
           ref={followUpRef}
@@ -947,7 +947,7 @@ export const VisualPreviewView: React.FC<VisualPreviewViewProps> = ({
       
       {/* ── Suggested Follow-ups ──────────────────────────── */}
       {workspaceMode === 'details' && detailsSection === 'overview' && !isFollowUpLoading && !drillDown && (
-        <div className={`flex items-center gap-1.5 px-4 pb-2 overflow-x-auto shrink-0 ${isDark ? 'bg-[#0d1117]' : 'bg-white'}`}>
+        <div className={`flex items-center gap-1.5 px-4 pb-2 overflow-x-auto shrink-0 ${isDark ? 'bg-[#171411]' : 'bg-white'}`}>
           {[
             { label: '📊 Break down by region', q: `Break down ${pipeline?.plan?.metrics?.[0]?.field || 'sales'} by region` },
             { label: '📈 Show trend over time', q: `Show ${pipeline?.plan?.metrics?.[0]?.field || 'sales'} trend over time` },

@@ -898,9 +898,9 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         // the total after it, so gains rise and losses fall from the same
         // level (stacking would split negatives onto their own stack).
         if (chartType === 'waterfall') {
-            const up = '#5fae6e';
-            const down = '#e5787a';
-            const totalColour = isDark ? '#7d93e8' : '#4a6fd8';
+            const up = isDark ? '#93b874' : '#6b8e4e'; // Studio olive
+            const down = isDark ? '#f08a80' : '#b3261e'; // Studio brick
+            const totalColour = isDark ? '#7fa6cf' : '#2f5d8a'; // Studio ink
             const pairs: [number, number][] = [];
             const colours: string[] = [];
             const stepLabels: string[] = [];
@@ -1191,8 +1191,8 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         } else if (hasAnyComparisonData) {
             // Few-point comparison → render as solid bars
             datasets[0].label = 'Current Period';
-            datasets[0].backgroundColor = '#6366f1';
-            datasets[0].borderColor = '#4338ca';
+            datasets[0].backgroundColor = '#d9542f';
+            datasets[0].borderColor = '#a13a19';
             datasets[0].borderWidth = 1.5;
             datasets[0].borderRadius = 6;
             datasets[0].maxBarThickness = 80;
@@ -1207,11 +1207,9 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
 
             const isSPLY = config?.comparison === 'same_period_last_year';
             // Derive a clearly visible complementary color for comparison line/bars
-            const comparisonColor = isSPLY
-                ? '#f59e0b' // Amber-500 for SPLY
-                : useSequential
-                    ? '#f59e0b' // Amber-500 — warm contrast against blue sequential palette
-                    : '#6366f1'; // Indigo-500 — distinct secondary color for vibrant palettes
+            // Studio: the period before is the quieter partner (warm stone), a year
+            // before is ochre; the current period keeps the clay accent.
+            const comparisonColor = isSPLY ? '#c9962b' : '#8a7d69';
 
             // Decision: bar-type charts → always use grouped bars for comparison
             // Line/area charts → use line overlay for comparison
@@ -1234,8 +1232,8 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
             datasets.push({
                 label: compLabel,
                 data: prevValues,
-                backgroundColor: isLineType ? 'transparent' : '#f97316',
-                borderColor: isLineType ? (isSPLY ? '#d97706' : '#4f46e5') : '#ea580c',
+                backgroundColor: isLineType ? 'transparent' : (isSPLY ? '#e8c77f' : '#d2c4ad'),
+                borderColor: isLineType ? comparisonColor : (isSPLY ? '#a8691b' : '#a89b86'),
                 borderWidth: isLineType ? 2.5 : 1.5,
                 borderDash: isLineType ? [6, 4] : undefined,
                 borderRadius: isLineType ? 0 : 6,
@@ -1246,7 +1244,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                 fill: isLineType ? false : undefined,
                 tension: isLineType ? 0.3 : undefined,
                 pointRadius: isLineType ? 3 : undefined,
-                pointBackgroundColor: isLineType ? (isSPLY ? '#d97706' : '#4f46e5') : undefined,
+                pointBackgroundColor: isLineType ? comparisonColor : undefined,
                 pointBorderColor: isLineType ? '#fff' : undefined,
                 pointBorderWidth: isLineType ? 1.5 : undefined,
                 yAxisID: 'y'

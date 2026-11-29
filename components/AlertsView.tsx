@@ -97,7 +97,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ dataset }) => {
         {/* Rules List */}
         {datasetRules.length === 0 ? (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            className={`rounded-2xl border p-12 text-center ${isDark ? 'bg-[#1a1f2e] border-white/[0.06]' : 'bg-white border-gray-200'}`}>
+            className={`rounded-2xl border p-12 text-center ${isDark ? 'bg-[#26211b] border-white/[0.06]' : 'bg-white border-gray-200'}`}>
             <Bell className={`w-10 h-10 mx-auto mb-3 ${isDark ? 'text-gray-600' : 'text-gray-300'}`} />
             <h3 className={`text-base font-bold mb-1 ${isDark ? 'text-white' : 'text-gray-900'}`}>No monitoring rules yet</h3>
             <p className={`text-sm mb-4 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
@@ -120,7 +120,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ dataset }) => {
                   className={`rounded-xl border p-4 cursor-pointer transition-all ${
                     selectedRuleId === rule.id
                       ? isDark ? 'bg-violet-500/5 border-violet-500/20' : 'bg-violet-50 border-violet-200'
-                      : isDark ? 'bg-[#1a1f2e] border-white/[0.06] hover:border-white/[0.12]' : 'bg-white border-gray-200 hover:border-gray-300'
+                      : isDark ? 'bg-[#26211b] border-white/[0.06] hover:border-white/[0.12]' : 'bg-white border-gray-200 hover:border-gray-300'
                   }`}>
                   <div className="flex items-center gap-3">
                     <div className={`p-2 rounded-xl ${sev.bg}`}>{sev.icon}</div>
@@ -154,7 +154,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ dataset }) => {
                         {menuRuleId === rule.id && (
                           <>
                             <div className="fixed inset-0 z-40" onClick={() => setMenuRuleId(null)} />
-                            <div className={`absolute right-0 top-full mt-1 z-50 w-44 rounded-xl shadow-2xl border overflow-hidden ${isDark ? 'bg-[#171c26] border-white/10' : 'bg-white border-gray-200'}`}>
+                            <div className={`absolute right-0 top-full mt-1 z-50 w-44 rounded-xl shadow-2xl border overflow-hidden ${isDark ? 'bg-[#26211b] border-white/10' : 'bg-white border-gray-200'}`}>
                               <button onClick={e => { e.stopPropagation(); setEditingRule(rule); setShowWizard(true); setMenuRuleId(null); }}
                                 className={`w-full flex items-center gap-2 px-3 py-2 text-xs font-medium ${isDark ? 'text-gray-300 hover:bg-white/[0.05]' : 'text-gray-700 hover:bg-gray-50'}`}>
                                 <Edit2 className="w-3.5 h-3.5" /> Edit
@@ -223,7 +223,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ dataset }) => {
               <h2 className={`text-base font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Alert History</h2>
               <span className={`text-xs ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>({datasetEvents.length})</span>
             </div>
-            <div className={`rounded-2xl border overflow-hidden ${isDark ? 'bg-[#1a1f2e] border-white/[0.06]' : 'bg-white border-gray-200'}`}>
+            <div className={`rounded-2xl border overflow-hidden ${isDark ? 'bg-[#26211b] border-white/[0.06]' : 'bg-white border-gray-200'}`}>
               <div className="max-h-[300px] overflow-y-auto divide-y" style={{ borderColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)' }}>
                 {datasetEvents.slice(0, 50).map(evt => {
                   const sev = severityConfig[evt.severity];

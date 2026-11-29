@@ -1763,7 +1763,7 @@ function App() {
       {/* Auto-Dashboard build overlay */}
       {isBuildingDashboard && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className={`flex flex-col items-center gap-4 px-8 py-7 rounded-2xl border shadow-2xl ${theme === 'dark' ? 'bg-[#12161f] border-white/10' : 'bg-white border-gray-200'}`}>
+          <div className={`flex flex-col items-center gap-4 px-8 py-7 rounded-2xl border shadow-2xl ${theme === 'dark' ? 'bg-[#201c17] border-white/10' : 'bg-white border-gray-200'}`}>
             <div className="relative">
               <div className="w-11 h-11 rounded-full border-2 border-indigo-500/25 border-t-indigo-500 animate-spin" />
               <Sparkles className="w-4 h-4 text-indigo-400 absolute inset-0 m-auto" />
@@ -1826,7 +1826,7 @@ function App() {
                       animate={{ x: 0, opacity: 1 }}
                       exit={{ x: -300, opacity: 0 }}
                       transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                      className={`app-sidebar qi-sidebar-frame fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] border-r overflow-hidden flex-shrink-0 print:hidden ${theme === 'dark' ? 'bg-[#0c0f16] border-white/[0.06]' : 'bg-white border-gray-200'
+                      className={`app-sidebar qi-sidebar-frame fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] border-r overflow-hidden flex-shrink-0 print:hidden ${theme === 'dark' ? 'bg-[#1b1814] border-white/[0.06]' : 'bg-white border-gray-200'
                         }`}
                     >
                       <Sidebar
@@ -1849,7 +1849,7 @@ function App() {
                     initial={{ width: 0, opacity: 0 }}
                     animate={{ width: 260, opacity: 1 }}
                     exit={{ width: 0, opacity: 0 }}
-                    className={`app-sidebar qi-sidebar-frame h-full border-r z-20 overflow-hidden flex-shrink-0 relative print:hidden ${theme === 'dark' ? 'bg-[#0c0f16]/90 backdrop-blur-xl border-white/[0.06]' : 'bg-white/90 backdrop-blur-xl border-gray-200'
+                    className={`app-sidebar qi-sidebar-frame h-full border-r z-20 overflow-hidden flex-shrink-0 relative print:hidden ${theme === 'dark' ? 'bg-[#1b1814]/90 backdrop-blur-xl border-white/[0.06]' : 'bg-white/90 backdrop-blur-xl border-gray-200'
                       }`}
                   >
                     <Sidebar
@@ -1868,7 +1868,7 @@ function App() {
 
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
               {/* Header */}
-              <header className={`app-topbar qi-topbar-frame shrink-0 h-14 flex items-center justify-between px-3 md:px-5 z-30 relative border-b print:hidden ${theme === 'dark' ? 'bg-[#12161f]/80 backdrop-blur-xl border-white/[0.06]' : 'bg-white/80 backdrop-blur-xl border-gray-200 shadow-sm'
+              <header className={`app-topbar qi-topbar-frame shrink-0 h-14 flex items-center justify-between px-3 md:px-5 z-30 relative border-b print:hidden ${theme === 'dark' ? 'bg-[#201c17]/80 backdrop-blur-xl border-white/[0.06]' : 'bg-white/80 backdrop-blur-xl border-gray-200 shadow-sm'
                 }`}>
                 <div className="flex items-center gap-2 md:gap-3 min-w-0">
                   {(!isSidebarOpen || isMobile) && (
@@ -1931,7 +1931,7 @@ function App() {
                           <>
                             <div className="fixed inset-0 z-30" onClick={() => setShowModeDropdown(false)} />
                             <div className={`absolute top-full left-0 mt-1 z-40 w-48 rounded-xl shadow-2xl border overflow-hidden ${
-                              theme === 'dark' ? 'bg-[#171c26] border-white/10' : 'bg-white border-gray-200'
+                              theme === 'dark' ? 'bg-[#26211b] border-white/10' : 'bg-white border-gray-200'
                             }`}>
                               <button
                                 onClick={() => switchConnectionMode('import')}
@@ -2075,7 +2075,7 @@ function App() {
                           {currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
                         </div>
                         {/* Online indicator */}
-                        <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#12161f]" />
+                        <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#201c17]" />
                       </div>
                       <button
                         onClick={async () => { clearSessionCredentials(); await logout(); }}
@@ -2091,7 +2091,7 @@ function App() {
               </header>
 
               {/* Main Content Area */}
-              <main className={`app-main qi-main-frame flex-1 overflow-hidden relative ${theme === 'dark' ? 'bg-[#0a0c12]' : 'bg-[#f4f6fb]'
+              <main className={`app-main qi-main-frame flex-1 overflow-hidden relative ${theme === 'dark' ? 'bg-[#171411]' : 'bg-[#f6f1e9]'
                 }`}>
 
                 {/* ── FULL-SCREEN PROFILING OVERLAY ── */}
@@ -2434,7 +2434,7 @@ function App() {
                     initial={{ opacity: 0, scale: 0.96 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.96 }}
-                    className={`w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border ${theme === 'dark' ? 'bg-[#171c26] border-white/10' : 'bg-white border-gray-200'
+                    className={`w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border ${theme === 'dark' ? 'bg-[#26211b] border-white/10' : 'bg-white border-gray-200'
                       }`}
                   >
                     <div className="p-6">

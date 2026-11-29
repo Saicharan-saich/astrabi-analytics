@@ -245,7 +245,7 @@ export const PreLoginTour: React.FC<PreLoginTourProps> = ({ onComplete }) => {
     };
 
     return (
-        <div className="qi-prelogin-tour relative flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#080b14] text-white">
+        <div className="qi-prelogin-tour relative flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#141210] text-white">
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
                 <div className="absolute -left-40 -top-32 h-[34rem] w-[34rem] rounded-full bg-indigo-600/20 blur-[120px]" />
                 <div className="absolute -bottom-36 -right-24 h-[30rem] w-[30rem] rounded-full bg-cyan-500/15 blur-[120px]" />
@@ -301,7 +301,7 @@ export const PreLoginTour: React.FC<PreLoginTourProps> = ({ onComplete }) => {
                 </section>
             </main>
 
-            <footer className="relative z-10 shrink-0 border-t border-white/10 bg-[#080b14] px-6 py-4" aria-label="Tour navigation">
+            <footer className="relative z-10 shrink-0 border-t border-white/10 bg-[#141210] px-6 py-4" aria-label="Tour navigation">
                 <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                         <button

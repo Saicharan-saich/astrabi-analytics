@@ -920,7 +920,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ dataset, onAddResult, onEd
         {/* ─── Tab Context Menu ─── */}
         {contextMenuId && (
           <div
-            className="fixed z-[200] min-w-[160px] rounded-xl border bg-[#1e2134] border-white/[0.08] shadow-2xl py-1.5 text-sm"
+            className="fixed z-[200] min-w-[160px] rounded-xl border bg-[#2b251e] border-white/[0.08] shadow-2xl py-1.5 text-sm"
             style={{ left: contextMenuPos.x, top: contextMenuPos.y }}
             onClick={e => e.stopPropagation()}
           >

@@ -76,7 +76,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNaviga
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
           <div
             className={`absolute right-0 top-full mt-2 z-50 w-[380px] rounded-2xl shadow-2xl border overflow-hidden ${isDark
-              ? 'bg-[#1a1f2e] border-white/[0.08]'
+              ? 'bg-[#26211b] border-white/[0.08]'
               : 'bg-white border-gray-200'
             }`}
           >

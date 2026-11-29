@@ -47,7 +47,7 @@ export const DimensionResultView: React.FC<DimensionResultViewProps> = ({ rows, 
   };
 
   return (
-    <div data-appearance={isDark ? 'dark' : 'light'} className={`qi-dimension-result flex h-full flex-col overflow-hidden rounded-[24px] border shadow-xl ${isDark ? 'border-white/10 bg-[#111827]' : 'border-slate-200 bg-white'}`}>
+    <div data-appearance={isDark ? 'dark' : 'light'} className={`qi-dimension-result flex h-full flex-col overflow-hidden rounded-[24px] border shadow-xl ${isDark ? 'border-white/10 bg-[#1b1814]' : 'border-slate-200 bg-white'}`}>
       <div className={`flex shrink-0 items-center justify-between gap-4 border-b px-5 py-4 sm:px-7 ${isDark ? 'border-white/[0.07] bg-white/[0.025]' : 'border-slate-100 bg-gradient-to-r from-indigo-50/70 to-cyan-50/50'}`}>
         <div className="flex min-w-0 items-center gap-3.5">
           <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isDark ? 'bg-indigo-500/15 text-indigo-300' : 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'}`}>

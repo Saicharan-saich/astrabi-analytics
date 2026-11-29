@@ -2,8 +2,9 @@
  * What every screen shows before any data is loaded: what this screen will
  * do once there is data, and the way to get started — never a dead end.
  */
-import { BarChart3, FileUp, MessageCircleQuestion, Sparkles, Wand2 } from 'lucide-react';
+import { BarChart3, FileUp, MessageCircleQuestion, Wand2 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
+import { StudioIllustration } from './StudioIllustration';
 import { Tab } from '../types';
 
 interface Props {
@@ -19,7 +20,7 @@ export function NoDataYet({ title, purpose }: Props) {
     return (
         <div className="qi-nodata" role="region" aria-label={`${title}: no data yet`}>
             <div className="qi-nodata-card">
-                <div className="qi-nodata-mark" aria-hidden><Sparkles className="h-6 w-6" /></div>
+                <StudioIllustration scene="charts" className="qi-nodata-art" />
                 <h2>{title} needs some data first</h2>
                 <p>{purpose}</p>
                 <ol className="qi-nodata-steps" aria-label="How to get started">

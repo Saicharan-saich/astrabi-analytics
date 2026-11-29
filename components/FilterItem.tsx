@@ -186,7 +186,7 @@ export const FilterItem: React.FC<FilterItemProps> = ({
                             colorTextClass="text-blue-400"
                             colorRingClass="focus:ring-blue-400/50"
                             searchable={false}
-                            className="min-w-[140px] !py-1 !pl-3 !pr-2 !bg-[#1e3a5f] !border-blue-400/40"
+                            className="min-w-[140px] !py-1 !pl-3 !pr-2 !bg-[#3a2418] !border-blue-400/40"
                         />
                     </div>
 
@@ -206,7 +206,7 @@ export const FilterItem: React.FC<FilterItemProps> = ({
                             colorTextClass="text-blue-300"
                             colorRingClass="focus:ring-blue-400/50"
                             searchable={false}
-                            className="min-w-[72px] !py-1 !pl-2 !pr-1 !bg-[#1e293b] !border-blue-400/30"
+                            className="min-w-[72px] !py-1 !pl-2 !pr-1 !bg-[#2a241e] !border-blue-400/30"
                         />
                     </div>
 

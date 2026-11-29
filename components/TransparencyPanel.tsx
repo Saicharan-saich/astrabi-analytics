@@ -136,7 +136,7 @@ export const TransparencyPanel: React.FC<TransparencyPanelProps> = ({
                 : (isDark ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-rose-50 text-rose-700 border-rose-200');
 
     // ── Theme-explicit class fragments (solid backgrounds, high contrast) ──
-    const container = isDark ? 'bg-[#12161f] border-white/10' : 'bg-white border-gray-200 shadow-sm';
+    const container = isDark ? 'bg-[#201c17] border-white/10' : 'bg-white border-gray-200 shadow-sm';
     const headerText = isDark ? 'text-slate-200 hover:text-white' : 'text-gray-700 hover:text-gray-900';
     const accentIcon = isDark ? 'text-indigo-400' : 'text-indigo-600';
     const chip = isDark ? 'bg-slate-800 border-white/10 text-slate-200' : 'bg-gray-50 border-gray-200 text-gray-700';
@@ -255,7 +255,7 @@ export const TransparencyPanel: React.FC<TransparencyPanelProps> = ({
                                     )}
                                 </button>
                             </div>
-                            <pre className="text-[11px] leading-relaxed text-slate-200 font-mono bg-[#0b1020] rounded-lg p-2.5 border border-white/10 overflow-x-auto whitespace-pre-wrap break-words">
+                            <pre className="text-[11px] leading-relaxed text-slate-200 font-mono bg-[#141210] rounded-lg p-2.5 border border-white/10 overflow-x-auto whitespace-pre-wrap break-words">
                                 {sql}
                             </pre>
                         </div>

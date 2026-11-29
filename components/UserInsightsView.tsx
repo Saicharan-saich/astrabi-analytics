@@ -146,7 +146,7 @@ export const UserInsightsView: React.FC = () => {
   const totalQueries = summaries.reduce((sum, s) => sum + s.aiSqlQueries + s.builderQueries + s.smartQuestions, 0);
   const totalUploads = summaries.reduce((sum, s) => sum + s.datasetsUploaded, 0);
 
-  const cardCls = `rounded-2xl border p-5 transition-all ${isDark ? 'bg-[#1a1f2e] border-white/[0.06]' : 'bg-white border-gray-200 shadow-sm'}`;
+  const cardCls = `rounded-2xl border p-5 transition-all ${isDark ? 'bg-[#26211b] border-white/[0.06]' : 'bg-white border-gray-200 shadow-sm'}`;
   const headerText = isDark ? 'text-white' : 'text-gray-900';
   const subtleText = isDark ? 'text-gray-400' : 'text-gray-500';
   const mutedText = isDark ? 'text-gray-500' : 'text-gray-400';

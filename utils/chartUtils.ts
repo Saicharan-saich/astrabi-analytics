@@ -26,14 +26,16 @@ export const PALETTES = {
     // modern BI dashboards. Slot 1 (indigo) is the single-series colour.
     // Adjacent slots differ in hue family (indigo, green, blue, lilac, teal,
     // coral, amber, orange) so stacked/legend colours stay distinguishable.
-    vibrant: ['#6e6fb8', '#88bf4d', '#4a90e2', '#a989c5', '#5fbfbf', '#ef8c8c', '#f2c25c', '#f2a86f', '#8c95a8', '#2f7f7f'],
+    // Studio (2026-11): warm, print-like hues. Clay is the single-series colour;
+    // adjacent slots change hue family (clay, ink, olive, ochre, plum, teal…).
+    vibrant: ['#d9542f', '#2f5d8a', '#6b8e4e', '#c9962b', '#8c4a6b', '#3e8a8a', '#e3a27f', '#7e9bb5', '#a23e2a', '#8a7d69'],
     electric: ['#4f46e5', '#0891b2', '#059669', '#d97706', '#dc2626', '#7c3aed', '#0e7490', '#c026d3', '#2563eb', '#ea580c'],
     neon: ['#00b4d8', '#00cc6a', '#e63946', '#e6b800', '#a855f7', '#e11d48', '#14b8a6', '#84cc16', '#3b82f6', '#f97316'],
     sunset: ['#f43f5e', '#fb923c', '#fbbf24', '#a3e635', '#34d399', '#22d3ee', '#818cf8', '#e879f9', '#f472b6', '#fb7185'],
     ocean: ['#0ea5e9', '#06b6d4', '#14b8a6', '#10b981', '#0284c7', '#0369a1', '#0891b2', '#0d9488', '#059669', '#047857'],
 
     // Sequential Single-Hue Palettes (richer saturation, smooth gradients)
-    blueSequential: ['#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af'],
+    blueSequential: ['#fbe4d9', '#f6c7b2', '#eea283', '#e57b55', '#d9542f', '#c2461f', '#a13a19', '#82301a'],
     greenSequential: ['#d1fae5', '#a7f3d0', '#6ee7b7', '#34d399', '#10b981', '#059669', '#047857', '#065f46'],
     purpleSequential: ['#ede9fe', '#ddd6fe', '#c4b5fd', '#a78bfa', '#8b5cf6', '#7c3aed', '#6d28d9', '#5b21b6'],
     orangeSequential: ['#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412'],

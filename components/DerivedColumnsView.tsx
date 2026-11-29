@@ -246,7 +246,7 @@ export const DerivedColumnsView: React.FC<Props> = ({ dataset, onDatasetUpdate }
   return (
     <div className={`flex flex-col h-full ${isDark ? 'bg-slate-900 text-white' : 'bg-gray-50 text-gray-900'} overflow-hidden`}>
       {/* Header */}
-      <div className={`px-6 py-4 border-b shrink-0 ${isDark ? 'border-white/[0.06] bg-[#0d1117]' : 'border-gray-200 bg-white'}`}>
+      <div className={`px-6 py-4 border-b shrink-0 ${isDark ? 'border-white/[0.06] bg-[#171411]' : 'border-gray-200 bg-white'}`}>
         <h2 className="text-xl font-bold flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center"><BookOpen className="w-4 h-4 text-white" /></div>
           Metric Dictionary

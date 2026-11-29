@@ -40,6 +40,33 @@ const royal = {
   950: '#192142',
 };
 
+// ── Studio (2026-11) ──────────────────────────────────────────────────
+// Warm paper, ink text, one coral accent. The same remapping trick as above,
+// one step further: every accent scale (violet, indigo) becomes clay, the cool
+// greys (slate, gray) become warm stone, purple becomes plum, and the blues
+// (blue, sky, cyan) become one ink blue. ~3,600 class names follow without
+// being rewritten. White text on clay-600 and ink-600 passes WCAG AA.
+const clay = {
+  50: '#fdf3ee', 100: '#fbe4d9', 200: '#f6c7b2', 300: '#eea283', 400: '#e57b55',
+  500: '#d9542f', 600: '#c2461f', 700: '#a13a19', 800: '#82301a', 900: '#6a2918', 950: '#3a140a',
+};
+const terracotta = {
+  50: '#fbf0ec', 100: '#f6dcd2', 200: '#ecbaa7', 300: '#de9376', 400: '#cf6d4b',
+  500: '#bb5233', 600: '#a44327', 700: '#873722', 800: '#6d2e1f', 900: '#58271b', 950: '#30130c',
+};
+const stone = {
+  50: '#faf7f2', 100: '#f3eee5', 200: '#e6dccb', 300: '#d2c4ad', 400: '#a89b86',
+  500: '#8a7d69', 600: '#6b6052', 700: '#52493e', 800: '#3a332b', 850: '#2a241e', 900: '#201c17', 950: '#171411',
+};
+const plum = {
+  50: '#f9f1f5', 100: '#f1dfe8', 200: '#e3bfd1', 300: '#cf96b3', 400: '#b56d92',
+  500: '#9c5579', 600: '#8c4a6b', 700: '#733c58', 800: '#5e3349', 900: '#4e2c3e', 950: '#2c1621',
+};
+const ink = {
+  50: '#eff4f9', 100: '#dce7f1', 200: '#b9cfe3', 300: '#8fb0d0', 400: '#5f8bb6',
+  500: '#3f6e9e', 600: '#2f5d8a', 700: '#264c72', 800: '#1f3d5c', 900: '#1a324b', 950: '#10202f',
+};
+
 export default {
   // Scan every source file so all utility classes used in JSX are compiled into
   // the bundle (replacing the runtime cdn.tailwindcss.com JIT).
@@ -63,15 +90,23 @@ export default {
       // to the OS font (Segoe UI / DejaVu) while the login page used Manrope.
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        // Studio: headlines and big figures are set in a serif.
+        display: ['Fraunces', 'Georgia', 'Cambria', 'serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       colors: {
-        brand: azure,
-        violet: azure,
-        indigo: royal,
-        slate: {
-          850: '#1e293b', // Custom dark shade used across the app
-        },
+        brand: clay,
+        violet: clay,
+        indigo: terracotta,
+        purple: plum,
+        slate: stone,
+        gray: stone,
+        blue: ink,
+        sky: ink,
+        cyan: ink,
+        // Kept for anything that still means the old logo blues.
+        azure,
+        royal,
       },
     },
   },

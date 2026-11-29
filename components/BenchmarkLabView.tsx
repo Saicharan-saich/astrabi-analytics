@@ -487,7 +487,7 @@ export const BenchmarkLabView: React.FC<BenchmarkLabViewProps> = ({ activeDatase
   const metrics = latestRun?.metrics;
 
   return (
-    <div className={`h-full overflow-auto ${isDark ? 'bg-[#090d14]' : 'bg-[#f4f7fb]'}`}>
+    <div className={`h-full overflow-auto ${isDark ? 'bg-[#090d14]' : 'bg-[#f6f1e9]'}`}>
       <div className="max-w-[1500px] mx-auto px-4 md:px-7 py-6 space-y-5">
         <section className={`relative overflow-hidden rounded-3xl border ${panel}`}>
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 via-cyan-400 to-amber-400" />

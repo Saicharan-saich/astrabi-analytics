@@ -133,7 +133,7 @@ export const MapChart: React.FC<MapChartProps> = ({ data, locationKey, valueKey,
                                             style={{
                                                 default: { outline: "none" },
                                                 hover: {
-                                                    fill: hasData ? (isDark ? '#a9c3ff' : '#3565e8') : emptyFill,
+                                                    fill: hasData ? (isDark ? '#ef835c' : '#c2461f') : emptyFill,
                                                     outline: "none",
                                                     cursor: hasData ? "pointer" : "default"
                                                 },

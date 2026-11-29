@@ -123,7 +123,7 @@ export const RefreshSchedulerDropdown: React.FC<RefreshSchedulerDropdownProps> =
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute top-full mt-2 right-0 w-64 bg-white dark:bg-[#1e2134] border border-slate-200 dark:border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="absolute top-full mt-2 right-0 w-64 bg-white dark:bg-[#2b251e] border border-slate-200 dark:border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
           {/* Header */}
           <div className="px-4 py-3 border-b border-slate-100 dark:border-white/5">
             <h4 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">

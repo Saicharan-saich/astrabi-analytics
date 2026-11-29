@@ -1,3 +1,4 @@
+import { StudioIllustration } from './StudioIllustration';
 import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useDashboardStore } from '../store/useDashboardStore';
@@ -156,7 +157,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onShowLegal }) => {
     }
 
     return (
-        <div className="qi-auth min-h-screen flex items-center justify-center relative overflow-y-auto py-10">
+        <div className="qi-auth qi-auth-split relative overflow-y-auto">
+            <aside className="qi-auth-hero" aria-label="About QuickInsight">
+                <span className="qi-auth-hero-kicker">QuickInsight</span>
+                <h2>Ask your data a question. Get an answer you can <em>trust</em>.</h2>
+                <p>Bring in a spreadsheet or connect your shop. We tidy it, answer in plain English, and check every figure against your rows.</p>
+                <StudioIllustration scene="charts" />
+                <ul>
+                    <li>Cleans your data for you</li>
+                    <li>Every figure double-checked</li>
+                    <li>Dashboards in minutes</li>
+                </ul>
+            </aside>
+            <div className="qi-auth-form-col py-10">
             <div className="relative z-10 w-full max-w-sm px-6">
                 {/* Logo & Brand */}
                 <div className="text-center mb-4">
@@ -375,6 +388,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onShowLegal }) => {
                     onStart={() => { setShowPricing(false); setMode('register'); setError(''); setNotice(''); }}
                 />
             )}
+            </div>
         </div>
     );
 };

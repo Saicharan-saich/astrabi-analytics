@@ -119,7 +119,7 @@ export const AIInsightPanel: React.FC<AIInsightPanelProps> = ({
                 className="fixed right-0 top-0 h-full w-[420px] max-w-[90vw] bg-white shadow-2xl z-50 flex flex-col"
                 style={{
                     animation: 'slideInRight 0.3s ease-out',
-                    borderLeft: '3px solid #3b82f6'
+                    borderLeft: '3px solid #c2461f'
                 }}
             >
                 {/* Header */}
