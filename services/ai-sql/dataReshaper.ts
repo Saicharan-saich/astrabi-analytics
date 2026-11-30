@@ -115,14 +115,16 @@ export function reshapeData(
     // ─── 3. Percent-of-Total ─────────────────────────────────────
     if (plan.intent === 'share_of_total' && profile.metricColumns.length >= 1) {
         const metricCol = updatedChart.yKey;
+        // A percentage the SQL already worked out, by its name or by what it is
+        // (profit_margin = 100 × profit ÷ sales is a percentage with no "pct" in it).
         const explicitPercentageColumns = profile.metricColumns.filter(column =>
-            /(?:pct|percent|share|ratio)/i.test(column)
+            /(?:pct|percent|share|ratio)/i.test(column) || profile.metricSemanticTypes?.[column] === 'percentage'
         );
         const hasCompoundAnalyticalOutput = profile.metricColumns.length > 1
             && explicitPercentageColumns.length > 0;
 
         // If SQL already computed a _pct column (e.g., sales_pct), don't re-append _pct
-        const alreadyPct = /(?:pct|percent|share|ratio)/i.test(metricCol);
+        const alreadyPct = /(?:pct|percent|share|ratio)/i.test(metricCol) || profile.metricSemanticTypes?.[metricCol] === 'percentage';
 
         // Preserve SQL-produced base and calculated measures. Derive-and-swap
         // only for the simple one-metric share case.

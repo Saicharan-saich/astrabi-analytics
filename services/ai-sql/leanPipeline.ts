@@ -41,6 +41,7 @@ import { validateReadOnlySQL } from './sqlSafety';
 import { executeSQLViaDuckDB } from '../duckdbEngine';
 import { profileResult } from './resultProfiler';
 import { recommendChart } from './chartRecommender';
+import { percentsAsPoints } from './resultProfiler';
 import { reshapeData } from './dataReshaper';
 import { buildResultNarrative } from './resultNarrative';
 import { formatSQL } from '../sqlFormatter';
@@ -399,7 +400,11 @@ const pct = (value: number) => `${value.toLocaleString(undefined, { maximumFract
 export function buildInsights(rows: Record<string, any>[], profile: ResultProfile, plan: AnalysisPlan, currency?: string): string[] {
     insightCurrencySymbol = currencySymbolFor(currency);
     if (!rows.length) return [];
+    // Sentences speak in points: a fraction rate (0.071) reads 7.1%.
+    rows = percentsAsPoints(rows, profile);
     const metric = profile.metricColumns.find(column => column in rows[0]) || plan.metrics[0]?.field;
+    // A percentage by what it is (from the SQL), not only by its name: "profit_margin" too.
+    const isPercent = Boolean(metric && profile.metricSemanticTypes[metric] === 'percentage');
     const dimension = profile.dimensionColumns.find(column => column in rows[0]) || plan.dimensions[0]?.field;
     if (!metric) return [];
     const values = rows.map(row => Number(row[metric])).filter(Number.isFinite);
@@ -415,8 +420,8 @@ export function buildInsights(rows: Record<string, any>[], profile: ResultProfil
         const when = (row: Record<string, any>) => periodLabel(row[dimension], /^(quarter|year)$/.test(dimension) ? dimension : timeGrain);
         const first = Number(rows[0][metric]);
         const last = Number(rows[rows.length - 1][metric]);
-        if (RATE_COLUMN.test(metric) && Number.isFinite(first) && Number.isFinite(last)) {
-            const unit = /(pct|percent)/i.test(metric) ? '%' : '';
+        if ((RATE_COLUMN.test(metric) || isPercent) && Number.isFinite(first) && Number.isFinite(last)) {
+            const unit = isPercent || /(pct|percent)/i.test(metric) ? '%' : '';
             const diff = last - first;
             insights.push(`${label.charAt(0).toUpperCase()}${label.slice(1)} ${diff >= 0 ? 'rose' : 'fell'} from ${first.toLocaleString('en-GB', { maximumFractionDigits: 1 })}${unit} in ${when(rows[0])} to ${last.toLocaleString('en-GB', { maximumFractionDigits: 1 })}${unit} in ${when(rows[rows.length - 1])}${unit ? ` (${Math.abs(diff).toLocaleString('en-GB', { maximumFractionDigits: 1 })} points)` : ''}.`);
         } else if (Number.isFinite(first) && first !== 0 && Number.isFinite(last)) {
@@ -436,9 +441,9 @@ export function buildInsights(rows: Record<string, any>[], profile: ResultProfil
     const leader = ranked[0];
     const runner = ranked[1];
     const allPositive = ranked.every(row => Number(row[metric]) >= 0);
-    if (RATE_COLUMN.test(metric)) {
+    if (RATE_COLUMN.test(metric) || isPercent) {
         // Rates are compared in points and never added up.
-        const unit = /(pct|percent)/i.test(metric) ? '%' : '';
+        const unit = isPercent || /(pct|percent)/i.test(metric) ? '%' : '';
         const show = (row: Record<string, any>) => `${Number(row[metric]).toLocaleString('en-GB', { maximumFractionDigits: 1 })}${unit}`;
         const last = ranked[ranked.length - 1];
         if (leader && runner) insights.push(`${leader[dimension]} is highest at ${show(leader)}, ${(Number(leader[metric]) - Number(runner[metric])).toLocaleString('en-GB', { maximumFractionDigits: 1 })} ${unit ? 'points ' : ''}above ${runner[dimension]} (${show(runner)}).`);
@@ -463,7 +468,8 @@ export function buildInsights(rows: Record<string, any>[], profile: ResultProfil
             ? `${leader[dimension]} and ${runner[dimension]} are almost level (${formatNumber(Number(leader[metric]))} vs ${formatNumber(Number(runner[metric]))}).`
             : `${leader[dimension]} is ${pct(gap)} ahead of ${runner[dimension]} (${formatNumber(Number(leader[metric]))} vs ${formatNumber(Number(runner[metric]))}).`);
     }
-    if (allPositive && total > 0 && ranked.length >= 3 && plan.metrics[0]?.agg !== 'avg') {
+    // With only three groups the top 3 are all of them: nothing to say.
+    if (allPositive && total > 0 && ranked.length > 3 && plan.metrics[0]?.agg !== 'avg') {
         const topThree = ranked.slice(0, 3).reduce((sum, row) => sum + Number(row[metric]), 0);
         insights.push(`The top 3 make up ${pct((topThree / total) * 100)} of the ${label} shown.`);
     }
@@ -1202,7 +1208,7 @@ export function buildLeanAnswer(input: LeanAnswerInput): AISQLPipelineResult {
         : unpivoted
             ? planFromResult(question, rows, { dimensions: unpivoted.single ? [] : ['measure'], measures: [unpivoted.valueKey] })
             : planFromResult(question, rows, { dimensions: parsed.dimensions, measures: parsed.measures, answer: parsed.answer });
-    const profile = profileResult(rows, plan, model);
+    const profile = profileResult(rows, plan, model, sql);
     // The measure the plan leads with (a rate before the count beside it) leads the chart and insights too.
     const lead = plan.metrics[0]?.field;
     if (lead && profile.metricColumns.includes(lead) && profile.metricColumns[0] !== lead) {

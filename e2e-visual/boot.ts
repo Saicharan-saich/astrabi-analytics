@@ -21,7 +21,7 @@ export async function watchSecurityPolicy(page: Page) {
     });
 }
 
-export async function boot(page: Page, theme: 'light' | 'dark', activeTab: string, options: { oldCleaning?: boolean; noData?: boolean; role?: 'admin' | 'contributor' | 'viewer'; api?: (pathname: string, method: string, body: string | null) => unknown } = {}) {
+export async function boot(page: Page, theme: 'light' | 'dark', activeTab: string, options: { oldCleaning?: boolean; noData?: boolean; role?: 'admin' | 'contributor' | 'viewer'; api?: (pathname: string, method: string, body: string | null) => unknown; dashboards?: any[]; activeDashboardId?: string } = {}) {
     await watchSecurityPolicy(page);
     const who = { ...user, role: options.role || user.role };
     const dashboard = dashboardFixture();
@@ -45,12 +45,12 @@ export async function boot(page: Page, theme: 'light' | 'dark', activeTab: strin
             : {};
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body), headers: { 'Access-Control-Allow-Origin': '*' } });
     });
-    await page.addInitScript(({ dashboard, second, gallery, userId, theme, activeTab }) => {
+    await page.addInitScript(({ dashboard, second, gallery, extra, active, userId, theme, activeTab }) => {
         localStorage.setItem('QuickInsight-onboarding-complete', 'true');
         localStorage.setItem(`QuickInsight-storage-v4-${userId}`, JSON.stringify({
-            version: 5, state: { activeTab, dashboards: [dashboard, second, gallery], activeDashboardId: dashboard.id, resetLegacyDashboards: false, deletedDashboardIds: [], theme },
+            version: 5, state: { activeTab, dashboards: [dashboard, second, gallery, ...extra], activeDashboardId: active || dashboard.id, resetLegacyDashboards: false, deletedDashboardIds: [], theme },
         }));
-    }, { dashboard, second, gallery, userId: user.id, theme, activeTab });
+    }, { dashboard, second, gallery, extra: options.dashboards || [], active: options.activeDashboardId, userId: user.id, theme, activeTab });
     await page.goto('/');
     if (!options.noData) await page.evaluate(async ({ userId, rows, oldCleaning }) => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {

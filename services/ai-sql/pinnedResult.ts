@@ -188,7 +188,7 @@ export function rebuildPinnedAISQLPresentation(
     if (!refresh) return previous;
 
     const safeRows = rawData.map(row => ({ ...row }));
-    const profile = profileResult(safeRows, refresh.plan, semanticModel);
+    const profile = profileResult(safeRows, refresh.plan, semanticModel, refresh.sql);
     const reshaped = reshapeData(safeRows, profile, { ...refresh.chart }, refresh.plan);
     const secondaryYKeys = reshaped.chart.secondaryYKeys;
     const isKpi = reshaped.chart.chartType === 'kpiCard';

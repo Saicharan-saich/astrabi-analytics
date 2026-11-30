@@ -1,0 +1,610 @@
+{
+ "margin-pct-beside-profit": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "profit_margin_pct": 68.91,
+     "total_profit": 19647.99,
+     "total_net_sales": 28511.4,
+     "group_size": 933
+    },
+    {
+     "location": "City Centre",
+     "profit_margin_pct": 68.68,
+     "total_profit": 26500.25,
+     "total_net_sales": 38585.1,
+     "group_size": 1100
+    },
+    {
+     "location": "Harbour",
+     "profit_margin_pct": 68.66,
+     "total_profit": 18900.5,
+     "total_net_sales": 27527.75,
+     "group_size": 967
+    }
+   ],
+   "xKey": "location",
+   "yKey": "total_profit",
+   "yLabel": "What is the profit margin for each location, as a percentage of total net sales?",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  ROUND(100.0 * SUM(\"profit\") / NULLIF(SUM(\"net_sales\"), 0), 2) AS profit_margin_pct,\n  SUM(\"profit\") AS total_profit,\n  SUM(\"net_sales\") AS total_net_sales,\n  COUNT(*) AS group_size\nFROM \"data\"\nGROUP BY 1\nORDER BY 2 DESC;",
+   "config": {
+    "metric": "total_profit",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_margin-pct-beside-profit",
+    "questionLabel": "What is the profit margin for each location, as a percentage of total net sales?",
+    "secondaryMetrics": [
+     "profit_margin_pct"
+    ],
+    "seriesFormats": {
+     "profit_margin_pct": "percent_points"
+    },
+    "axisMode": "dual",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "combo",
+   "secondaryYKeys": [
+    "profit_margin_pct"
+   ],
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "auto",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "margin-without-pct-in-name": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "profit_margin": 68.91,
+     "total_profit": 19647.99,
+     "total_net_sales": 28511.4,
+     "group_size": 933
+    },
+    {
+     "location": "City Centre",
+     "profit_margin": 68.68,
+     "total_profit": 26500.25,
+     "total_net_sales": 38585.1,
+     "group_size": 1100
+    },
+    {
+     "location": "Harbour",
+     "profit_margin": 68.66,
+     "total_profit": 18900.5,
+     "total_net_sales": 27527.75,
+     "group_size": 967
+    }
+   ],
+   "xKey": "location",
+   "yKey": "total_profit",
+   "yLabel": "What is the profit margin for each location, as a percentage of total net sales?",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  ROUND(100.0 * SUM(\"profit\") / NULLIF(SUM(\"net_sales\"), 0), 2) AS profit_margin,\n  SUM(\"profit\") AS total_profit,\n  SUM(\"net_sales\") AS total_net_sales,\n  COUNT(*) AS group_size\nFROM \"data\"\nGROUP BY 1\nORDER BY 2 DESC;",
+   "config": {
+    "metric": "total_profit",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_margin-without-pct-in-name",
+    "questionLabel": "What is the profit margin for each location, as a percentage of total net sales?",
+    "secondaryMetrics": [
+     "profit_margin"
+    ],
+    "seriesFormats": {
+     "profit_margin": "percent_points"
+    },
+    "axisMode": "dual",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "combo",
+   "secondaryYKeys": [
+    "profit_margin"
+   ],
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "auto",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "margin-percentage-word": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "profit_margin_percentage": 68.9,
+     "total_profit": 19647.99
+    },
+    {
+     "location": "City Centre",
+     "profit_margin_percentage": 68.7,
+     "total_profit": 26500.25
+    },
+    {
+     "location": "Harbour",
+     "profit_margin_percentage": 68.7,
+     "total_profit": 18900.5
+    }
+   ],
+   "xKey": "location",
+   "yKey": "total_profit",
+   "yLabel": "Profit margin percentage by location",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  ROUND(SUM(\"profit\") * 100.0 / SUM(\"net_sales\"), 1) AS profit_margin_percentage,\n  SUM(\"profit\") AS total_profit\nFROM \"data\"\nGROUP BY 1;",
+   "config": {
+    "metric": "total_profit",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_margin-percentage-word",
+    "questionLabel": "Profit margin percentage by location",
+    "secondaryMetrics": [
+     "profit_margin_percentage"
+    ],
+    "seriesFormats": {
+     "profit_margin_percentage": "percent_points"
+    },
+    "axisMode": "dual",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "combo",
+   "secondaryYKeys": [
+    "profit_margin_percentage"
+   ],
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "auto",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "rate-with-count": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "order_count": 933,
+     "return_rate_pct": 8.2
+    },
+    {
+     "location": "City Centre",
+     "order_count": 1100,
+     "return_rate_pct": 7.1
+    },
+    {
+     "location": "Harbour",
+     "order_count": 967,
+     "return_rate_pct": 6.4
+    }
+   ],
+   "xKey": "location",
+   "yKey": "order_count",
+   "yLabel": "Which location has the highest return rate?",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  COUNT(*) AS order_count,\n  ROUND(100.0 * COUNT_IF(\"returned\" = 'Yes') / COUNT(*), 1) AS return_rate_pct\nFROM \"data\"\nGROUP BY 1\nORDER BY 3 DESC;",
+   "config": {
+    "metric": "order_count",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_rate-with-count",
+    "questionLabel": "Which location has the highest return rate?",
+    "secondaryMetrics": [
+     "return_rate_pct"
+    ],
+    "seriesFormats": {
+     "return_rate_pct": "percent_points"
+    },
+    "axisMode": "dual",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "combo",
+   "secondaryYKeys": [
+    "return_rate_pct"
+   ],
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "compact",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "rate-as-fraction": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "discount_rate": 0.0712
+    },
+    {
+     "location": "City Centre",
+     "discount_rate": 0.0645
+    },
+    {
+     "location": "Harbour",
+     "discount_rate": 0.059
+    }
+   ],
+   "xKey": "location",
+   "yKey": "discount_rate",
+   "yLabel": "Discount rate by location",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  ROUND(SUM(\"discount_amount\") / NULLIF(SUM(\"net_sales\"), 0), 4) AS discount_rate\nFROM \"data\"\nGROUP BY 1;",
+   "config": {
+    "metric": "discount_rate",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_rate-as-fraction",
+    "questionLabel": "Discount rate by location",
+    "seriesFormats": {
+     "discount_rate": "percent"
+    },
+    "axisMode": "auto",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "bar",
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "percent",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "share-of-total": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "net_sales_share_pct": 30.2
+    },
+    {
+     "location": "City Centre",
+     "net_sales_share_pct": 40.7
+    },
+    {
+     "location": "Harbour",
+     "net_sales_share_pct": 29.1
+    }
+   ],
+   "xKey": "location",
+   "yKey": "net_sales_share_pct",
+   "yLabel": "What share of net sales does each location bring?",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  ROUND(100.0 * SUM(\"net_sales\") / SUM(SUM(\"net_sales\")) OVER (), 1) AS net_sales_share_pct\nFROM \"data\"\nGROUP BY 1;",
+   "config": {
+    "metric": "net_sales_share_pct",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_share-of-total",
+    "questionLabel": "What share of net sales does each location bring?",
+    "seriesFormats": {
+     "net_sales_share_pct": "percent_points"
+    },
+    "axisMode": "auto",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "doughnut",
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "percent_points",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "share-beside-amount": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "total_net_sales": 38585.1,
+     "share_pct": 40.7
+    },
+    {
+     "location": "City Centre",
+     "total_net_sales": 28511.4,
+     "share_pct": 30.2
+    },
+    {
+     "location": "Harbour",
+     "total_net_sales": 27527.75,
+     "share_pct": 29.1
+    }
+   ],
+   "xKey": "location",
+   "yKey": "total_net_sales",
+   "yLabel": "Net sales by location and its share of the total",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  SUM(\"net_sales\") AS total_net_sales,\n  ROUND(100.0 * SUM(\"net_sales\") / SUM(SUM(\"net_sales\")) OVER (), 1) AS share_pct\nFROM \"data\"\nGROUP BY 1\nORDER BY 2 DESC;",
+   "config": {
+    "metric": "total_net_sales",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_share-beside-amount",
+    "questionLabel": "Net sales by location and its share of the total",
+    "secondaryMetrics": [
+     "share_pct"
+    ],
+    "seriesFormats": {
+     "share_pct": "percent_points"
+    },
+    "axisMode": "dual",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "combo",
+   "secondaryYKeys": [
+    "share_pct"
+   ],
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "auto",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "discount-amount-is-money": {
+  "analysis": {
+   "data": [
+    {
+     "location": "Riverside",
+     "total_discount_amount": 812.4
+    },
+    {
+     "location": "City Centre",
+     "total_discount_amount": 640.15
+    },
+    {
+     "location": "Harbour",
+     "total_discount_amount": 590
+    }
+   ],
+   "xKey": "location",
+   "yKey": "total_discount_amount",
+   "yLabel": "Total discount amount by location",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  \"location\",\n  SUM(\"discount_amount\") AS total_discount_amount\nFROM \"data\"\nGROUP BY 1;",
+   "config": {
+    "metric": "total_discount_amount",
+    "dimension": "location",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_discount-amount-is-money",
+    "questionLabel": "Total discount amount by location",
+    "axisMode": "auto",
+    "limit": 0,
+    "sort": "desc"
+   },
+   "vis": "doughnut",
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "auto",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": true,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "all"
+  }
+ },
+ "monthly-amount-with-growth": {
+  "analysis": {
+   "data": [
+    {
+     "period": "2026-01-01",
+     "total_net_sales": 31000,
+     "growth_pct": 0
+    },
+    {
+     "period": "2026-02-01",
+     "total_net_sales": 33500,
+     "growth_pct": 8.1
+    },
+    {
+     "period": "2026-03-01",
+     "total_net_sales": 32100,
+     "growth_pct": -4.2
+    },
+    {
+     "period": "2026-04-01",
+     "total_net_sales": 36000,
+     "growth_pct": 12.1
+    }
+   ],
+   "xKey": "period",
+   "yKey": "total_net_sales",
+   "yLabel": "Monthly net sales and growth",
+   "insight": "Worked out from the data.",
+   "sql": "SELECT\n  DATE_TRUNC('month', CAST(\"order_date\" AS DATE)) AS period,\n  SUM(\"net_sales\") AS total_net_sales,\n  ROUND(100.0 * (SUM(\"net_sales\") - LAG(SUM(\"net_sales\")) OVER (ORDER BY 1)) / LAG(SUM(\"net_sales\")) OVER (ORDER BY 1), 1) AS growth_pct\nFROM \"data\"\nGROUP BY 1\nORDER BY 1;",
+   "config": {
+    "metric": "total_net_sales",
+    "dimension": "period",
+    "aggregation": "SUM",
+    "timeGrain": "Raw Date",
+    "analysisType": "Standard",
+    "questionId": "ai_sql_monthly-amount-with-growth",
+    "questionLabel": "Monthly net sales and growth",
+    "axisMode": "auto",
+    "limit": 0,
+    "sort": "asc"
+   },
+   "vis": "area",
+   "visualizationMode": "auto"
+  },
+  "formatting": {
+   "colorMode": "vibrant",
+   "numberFormat": "auto",
+   "fontSize": "md",
+   "headerSize": "xl",
+   "headerBold": true,
+   "headerColor": "#000000",
+   "showLabels": true,
+   "showDataLabels": false,
+   "tableCalculations": [],
+   "showAxis": true,
+   "showXAxis": true,
+   "showYAxis": true,
+   "axisColor": "#000000",
+   "axisBold": true,
+   "axisLabelSize": "md",
+   "dataLabelColor": "#000000",
+   "dataLabelBold": true,
+   "dataLabelSize": "md",
+   "dataLabelMode": "off"
+  }
+ }
+}

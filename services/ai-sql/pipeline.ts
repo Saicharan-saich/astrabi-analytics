@@ -1646,7 +1646,7 @@ export async function runAISQLPipeline(
     reportProgress('Profiling results...', 9);
     console.log('[Pipeline] Step 7: Profiling result...');
     _s1 = performance.now();
-    const profile = profileResult(rawData, plan, semanticModel);
+    const profile = profileResult(rawData, plan, semanticModel, currentSQL);
     traceStep({
         stepNumber: 10, name: 'Result Profiler', engine: 'resultProfiler', icon: '📊',
         status: 'pass',

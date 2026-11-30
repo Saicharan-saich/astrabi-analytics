@@ -721,6 +721,8 @@ export interface QueryConfig {
   pointLabelKeys?: Record<string, string>;
   axisMode?: 'auto' | 'single' | 'dual' | 'blended'; // How to handle Y axes for multi-metric
   secondaryMetricVisuals?: Record<string, string>; // Per-metric visual type: { 'quantity': 'bar', 'discount': 'area' }
+  /** What kind of number each plotted column is, when known for sure (from the SQL): a percentage already ×100, or a fraction to show as %. */
+  seriesFormats?: Record<string, 'percent' | 'percent_points'>;
   secondaryMetricAggregations?: Record<string, string>; // Per-metric aggregation: { 'quantity': 'SUM', 'discount': 'AVG' }
   /** Internal semantic contract: ratio metric -> denominator/weight column. */
   metricWeightColumns?: Record<string, string>;

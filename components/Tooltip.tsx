@@ -64,8 +64,10 @@ export const Tooltip: React.FC<TooltipProps> = ({
         if (!visible || !triggerRef.current || !tooltipRef.current) return;
 
         const recalc = () => {
-            const trigger = triggerRef.current!.getBoundingClientRect();
-            const tip = tooltipRef.current!.getBoundingClientRect();
+            // The tip may have closed before the next frame (a click, the pointer moving off).
+            if (!triggerRef.current || !tooltipRef.current) return;
+            const trigger = triggerRef.current.getBoundingClientRect();
+            const tip = tooltipRef.current.getBoundingClientRect();
             const gap = 10;
 
             let top = 0;
@@ -104,8 +106,12 @@ export const Tooltip: React.FC<TooltipProps> = ({
 
         // Run twice: once immediately, once on next frame (after browser has laid out text wrapping)
         recalc();
-        requestAnimationFrame(recalc);
+        const frame = requestAnimationFrame(recalc);
+        return () => cancelAnimationFrame(frame);
     }, [visible, position]);
+
+    // A pending "show" must not fire after the trigger is gone.
+    useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
     if (!text) return <>{children}</>;
 

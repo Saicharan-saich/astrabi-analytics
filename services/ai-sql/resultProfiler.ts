@@ -6,8 +6,46 @@
  * This profile drives the deterministic chart recommendation.
  */
 
-import { isRateName } from '../../utils/numberKind';
+import { isRateName, nameWords } from '../../utils/numberKind';
+import { percentScaleFromSql, selectItemFor } from '../../utils/sqlPercentScale';
 import { SemanticModel, AnalysisPlan, ResultProfile, SemanticType } from './types';
+
+/** Words that make a "discount" or "margin" column an amount of money, not a percentage. */
+const AMOUNT_WORDS = new Set(['amount', 'amt', 'value', 'total', 'sum', 'cost', 'spend', 'gbp', 'usd', 'eur', 'money', 'cash']);
+
+/** A percentage by its name: a rate word, or a margin/discount that is not an amount. */
+function percentByName(column: string): boolean {
+    if (isRateName(column)) return true;
+    const words = nameWords(column);
+    return words.some(word => word === 'margin' || word === 'discount') && !words.some(word => AMOUNT_WORDS.has(word));
+}
+
+/**
+ * What the SQL says a column is: 100 × a ÷ b is a percentage in points;
+ * a ÷ b named as a rate or margin is a fraction; anything else, unknown.
+ */
+export function percentFromSql(sql: string | undefined, column: string): 'points' | 'fraction' | null {
+    const item = sql ? selectItemFor(sql, column) : null;
+    if (!item) return null;
+    const divides = /\/|\bnullif\s*\(/i.test(item);
+    if (!divides) return null;
+    if (percentScaleFromSql(sql, column) === 'points') return 'points';
+    return percentByName(column) ? 'fraction' : null;
+}
+
+/** Rows with every fraction percentage turned into points (0.071 → 7.1), for sentences. */
+export function percentsAsPoints(rows: Record<string, any>[], profile: Pick<ResultProfile, 'percentScales'>): Record<string, any>[] {
+    const fractions = Object.entries(profile.percentScales || {}).filter(([, scale]) => scale === 'fraction').map(([column]) => column);
+    if (!fractions.length) return rows;
+    return rows.map(row => {
+        const out = { ...row };
+        for (const column of fractions) {
+            const n = Number(row[column]);
+            if (row[column] !== null && row[column] !== undefined && row[column] !== '' && Number.isFinite(n)) out[column] = Math.round(n * 100 * 1e6) / 1e6;
+        }
+        return out;
+    });
+}
 
 /**
  * Profile the result data to understand its shape for chart recommendation.
@@ -15,7 +53,9 @@ import { SemanticModel, AnalysisPlan, ResultProfile, SemanticType } from './type
 export function profileResult(
     data: Record<string, any>[],
     plan: AnalysisPlan,
-    model: SemanticModel
+    model: SemanticModel,
+    /** The SQL that produced the rows: says for sure which columns are percentages. */
+    sql?: string,
 ): ResultProfile {
     if (!data || data.length === 0) {
         return {
@@ -95,7 +135,7 @@ export function profileResult(
             } else if (typeof firstVal === 'number') {
                 metricColumns.push(col);
                 // Infer semantic type from column name
-                if (isRateName(colLower) || colLower.includes('margin') || colLower.includes('discount')) {
+                if (percentByName(col)) {
                     metricSemanticTypes[col] = 'percentage';
                 } else if (colLower.includes('sales') || colLower.includes('revenue') || colLower.includes('cost') || colLower.includes('price') || colLower.includes('profit') || colLower.includes('amount')) {
                     metricSemanticTypes[col] = 'currency';
@@ -116,7 +156,7 @@ export function profileResult(
                 // Fallback: column name strongly suggests a metric (aggregated alias)
                 metricColumns.push(col);
                 // Infer from base column name, not just the suffix
-                if (isRateName(colLower) || colLower.includes('margin') || colLower.includes('discount')) {
+                if (percentByName(col)) {
                     metricSemanticTypes[col] = 'percentage';
                 } else if (colLower.includes('count') || colLower.includes('qty') || colLower.includes('quantity')) {
                     metricSemanticTypes[col] = 'count';
@@ -127,6 +167,17 @@ export function profileResult(
                 dimensionColumns.push(col);
             }
         }
+    }
+
+    // Percentages: the SQL decides when it can (profit_margin = 100 × profit ÷ sales);
+    // then each percentage gets one scale for the whole column.
+    const percentScales: Record<string, 'points' | 'fraction'> = {};
+    for (const col of metricColumns) {
+        const fromSql = percentFromSql(sql, col);
+        if (fromSql) metricSemanticTypes[col] = 'percentage';
+        if (metricSemanticTypes[col] !== 'percentage') continue;
+        const values = data.map(r => Number(r[col])).filter(Number.isFinite);
+        percentScales[col] = fromSql || (values.length && values.every(v => Math.abs(v) <= 1) ? 'fraction' : 'points');
     }
 
     // Dimension cardinality
@@ -188,6 +239,7 @@ export function profileResult(
         timeDimensionColumn,
         metricsScaleMismatch,
         metricSemanticTypes,
+        ...(Object.keys(percentScales).length ? { percentScales } : {}),
         isPivoted,
         isSingleValue,
     };

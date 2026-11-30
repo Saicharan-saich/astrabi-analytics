@@ -6,7 +6,8 @@
 import { AggregationType, AnalysisType, TimeGrain, type AnalysisResult, type FormattingConfig } from '../types';
 import type { AISQLPipelineResult } from '../services/ai-sql/types';
 import { aiSqlPresentationChart } from './chartSuggestions';
-import { percentScaleFromSql } from './sqlPercentScale';
+import { percentScaleFromSql, selectItemFor } from './sqlPercentScale';
+import { isRateName } from './numberKind';
 import { guardAnswer, type GuardProblem } from './answerGuard';
 
 export const AI_SQL_DEFAULT_FORMATTING: FormattingConfig = {
@@ -29,6 +30,25 @@ export const AI_SQL_DEFAULT_FORMATTING: FormattingConfig = {
     dataLabelBold: true,
     dataLabelSize: 'md',
 };
+
+/**
+ * What kind of number each plotted column is. A column the SQL worked out as
+ * "100 × a ÷ b" is a percentage in points (68.9 = 68.9%), whatever its name
+ * ("profit_margin"); a column on the percent axis is a percentage. Every other
+ * column is left to its own name, so an amount beside a rate never takes the "%".
+ */
+export function seriesFormatsFor(sql: string | undefined, keys: string[], percentAxisKeys: string[] = []): Record<string, 'percent' | 'percent_points'> {
+    const out: Record<string, 'percent' | 'percent_points'> = {};
+    for (const key of keys) {
+        if (!key) continue;
+        const item = sql ? selectItemFor(sql, key) : null;
+        const timesHundred = percentScaleFromSql(sql, key) === 'points';
+        const divides = Boolean(item && /\/|\bnullif\s*\(/i.test(item));
+        if (timesHundred && (divides || isRateName(key))) out[key] = 'percent_points';
+        else if (percentAxisKeys.includes(key) && (isRateName(key) || divides)) out[key] = 'percent';
+    }
+    return out;
+}
 
 const CURRENCY_FORMAT: Record<string, FormattingConfig['numberFormat']> = { USD: 'currency_usd', GBP: 'currency_gbp', EUR: 'currency_eur' };
 const AXIS_FORMAT: Record<string, FormattingConfig['numberFormat']> = { percent: 'percent', currency_usd: 'currency_usd', compact: 'compact' };
@@ -71,6 +91,10 @@ function presentUnguarded(result: AISQLPipelineResult, questionLabel: string): {
         axisLabelSize: shownAs === 'horizontalBar' ? 'sm' : AI_SQL_DEFAULT_FORMATTING.axisLabelSize,
     };
 
+    const plotted = [result.chart.yKey, ...(result.chart.secondaryYKeys || [])].filter(Boolean);
+    const seriesFormats = seriesFormatsFor(result.sql, plotted,
+        [...(numberFormat === 'percent' || numberFormat === 'percent_points' ? [result.chart.yKey] : []), ...(result.chart.rightAxisFormat === 'percent' ? result.chart.secondaryYKeys || [] : [])]);
+
     const analysis: AnalysisResult = {
         data: result.chartData,
         xKey: result.chart.xKey,
@@ -79,7 +103,8 @@ function presentUnguarded(result: AISQLPipelineResult, questionLabel: string): {
         insight: result.explanation,
         sql: result.sql,
         config: {
-            metric: result.plan.metrics[0]?.field || result.chart.yKey,
+            // The measure drawn on the main axis: its formatting (money, %, count) is read from this.
+            metric: result.chart.yKey || result.plan.metrics[0]?.field,
             dimension: result.plan.dimensions[0]?.field || result.chart.xKey,
             aggregation: AggregationType.SUM,
             timeGrain: TimeGrain.RAW,
@@ -87,6 +112,7 @@ function presentUnguarded(result: AISQLPipelineResult, questionLabel: string): {
             questionId: 'ai_sql_' + Date.now(),
             questionLabel,
             secondaryMetrics: result.chart.secondaryYKeys,
+            ...(Object.keys(seriesFormats).length ? { seriesFormats } : {}),
             axisMode: result.chart.useDualAxis ? 'dual' : result.chart.singleAxis ? 'single' : 'auto',
             pointLabelKeys: result.chart.pointLabelKeys,
             secondaryMetricVisuals: result.chart.pointLabelKeys && shownAs === 'bar'

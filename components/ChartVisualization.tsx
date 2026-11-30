@@ -335,7 +335,9 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         const result = !primaryCalc
             ? {
                 transformedData: data,
-                yLabel: seriesLabel || yLabel || '',
+                // Beside a second measure, each series is named for its own column ("Total Profit"),
+                // never the whole question.
+                yLabel: seriesLabel || ((config?.secondaryMetrics?.length || 0) > 0 && yKey ? seriesName(yKey) : yLabel) || '',
                 suggestedNumberFormat: formatting?.numberFormat || 'raw'
             }
             : applyTableCalculation(
@@ -360,7 +362,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
             sanitized, chartType, yKey, (formatting as any)?.maxCategories,
         );
         return { ...result, transformedData: capped, truncatedFrom };
-    }, [data, xKey, yKey, primaryCalc, yLabel, seriesLabel, formatting?.numberFormat, formatting?.movingAvgWindow, formatting?.tableCalculationComparison, chartType, (formatting as any)?.maxCategories]);
+    }, [data, xKey, yKey, primaryCalc, yLabel, seriesLabel, config?.secondaryMetrics?.length, formatting?.numberFormat, formatting?.movingAvgWindow, formatting?.tableCalculationComparison, chartType, (formatting as any)?.maxCategories]);
 
     // ── "Try another view": charts that fit this result's shape ──────────
     const chartSuggestions = useMemo(() => {
@@ -396,7 +398,11 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         : primaryCalc === 'rank_asc' || primaryCalc === 'rank_desc' || primaryCalc === 'std_dev' || primaryCalc === 'z_score' || primaryCalc === 'variance'
             ? 'raw'
             : undefined;
-    const activeNumberFormat = calculationNumberFormat || suggestedNumberFormat || formatting?.numberFormat || 'raw';
+    // What the drawn column is, when the answer knows for sure (a percentage the SQL worked out).
+    const primarySeriesFormat = config?.seriesFormats?.[yKey];
+    const chosenNumberFormat = suggestedNumberFormat || formatting?.numberFormat || 'raw';
+    const activeNumberFormat = calculationNumberFormat
+        || (primarySeriesFormat && (!chosenNumberFormat || chosenNumberFormat === 'auto' || chosenNumberFormat === 'raw' || chosenNumberFormat === 'compact') ? primarySeriesFormat : chosenNumberFormat);
 
     // Percent scale is decided per series, never per value: 0.5 must not read
     // as 50% when the series beside it holds 1.2 (= 1.2%).
@@ -601,8 +607,13 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         const name = metricName.toLowerCase();
         let fmt: string;
         let fd: number;
+        const known = config?.seriesFormats?.[metricName]
+            || (datasetColumns?.find(column => column.name === metricName)?.valueUnit === 'percent_points' ? 'percent_points' : undefined);
+        if (known === 'percent_points') {
+            return `${value.toFixed(formatting?.decimals ?? (Number.isInteger(value) ? 0 : 1))}%`;
+        }
         // Check _pct/_percent suffix FIRST — e.g., sales_pct must be % not $
-        if (/[_ ](pct|percent|share|ratio)$/i.test(name) || /^pct[_ ]/i.test(name)) {
+        if (known === 'percent' || /[_ ](pct|percent|percentage|share|ratio)$/i.test(name) || /^pct[_ ]/i.test(name)) {
             fmt = 'percent';
             fd = 2;
         } else if (isCountName(name)) {
@@ -1709,7 +1720,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                                     const dsLabel = context.dataset.label || '';
                                     const val = context.parsed?.y ?? context.parsed?.x ?? 0;
                                     if (val !== null && val !== undefined) {
-                                        return `  ${dsLabel.replace(/_/g, ' ')}: ${formatForMetricName(val, dsLabel)}`;
+                                        return `  ${dsLabel.replace(/_/g, ' ')}: ${formatForMetricName(val, context.dataset.qiSourceKey || dsLabel)}`;
                                     }
                                     return `  ${dsLabel}: ${val}`;
                                 }
@@ -1719,11 +1730,11 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                             let label = context.dataset.label || '';
                             const val = isHorizontal ? context.parsed.x : context.parsed.y;
 
-                            // Use per-metric formatting for secondary datasets
-                            if (label && label !== yKey && label !== calculatedYLabel) {
-                                // This is a secondary metric — format based on its column name
+                            // A second measure is formatted as its own column (a rate as %, money as money);
+                            // every other series (groups, comparison, totals) is the main measure.
+                            if (label && context.dataset?.qiSecondaryMetric) {
                                 if (val !== null && val !== undefined) {
-                                    return `  ${label.replace(/_/g, ' ')}: ${formatForMetricName(val, label)}`;
+                                    return `  ${label.replace(/_/g, ' ')}: ${formatForMetricName(val, context.dataset.qiSourceKey || label)}`;
                                 }
                             }
 
@@ -1916,7 +1927,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                                     const chart = this.chart;
                                     const secDs = chart?.data?.datasets?.find((ds: any) => ds.yAxisID === 'y1');
                                     if (secDs?.label) {
-                                        return formatForMetricName(Number(value) || 0, secDs.label);
+                                        return formatForMetricName(Number(value) || 0, secDs.qiSourceKey || secDs.label);
                                     }
                                     return formatAxisNumber(value);
                                 }
@@ -2151,7 +2162,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                         if (Array.isArray(dataset.qiLabels) && dataset.qiLabels[index] !== undefined) {
                             text = String(dataset.qiLabels[index]);
                         } else if (isSecondaryDs && options.secondaryFormatter && dataset.label) {
-                            text = options.secondaryFormatter(value, dataset.label);
+                            text = options.secondaryFormatter(value, dataset.qiSourceKey || dataset.label);
                         } else if (options.formatter) {
                             text = options.formatter(value, { dataset });
                         } else {
@@ -2619,6 +2630,31 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         return <ChartComponent ref={chartRef} data={chartData as any} options={chartOptions} plugins={plugins} />;
     };
 
+    // The chart's numbers in words, for screen readers (and tests): each series and
+    // axis formatted exactly as the tooltips and ticks show them.
+    const chartInWords = (() => {
+        if (['map', 'treemap', 'kpiCard', 'table', 'heatmap'].includes(String(chartType))) return '';
+        const labels = (chartData?.labels || []) as any[];
+        const sets = (chartData?.datasets || []).filter((d: any) => !d.qiHelper && Array.isArray(d.data));
+        if (!labels.length || !sets.length || labels.length > 24) return '';
+        const numberOf = (v: any) => {
+            const n = v !== null && typeof v === 'object' ? (v.y ?? v.x) : v;
+            return n === null || n === undefined || n === '' || isNaN(Number(n)) ? null : Number(n);
+        };
+        const parts = sets.map((d: any) => {
+            const values: any[] = Array.isArray(d.qiValues) ? d.qiValues : d.data;
+            const show = (n: number) => (d.qiSecondaryMetric ? formatForMetricName(n, d.qiSourceKey || d.label) : formatNumber(n));
+            const items = labels.map((label, i) => { const n = numberOf(values[i]); return n === null ? null : `${label} ${show(n)}`; }).filter(Boolean);
+            return `${d.label || friendlySeriesLabel(calculatedYLabel) || 'Value'}: ${items.join('; ')}.`;
+        });
+        const peak = (d: any) => Math.max(...(d.data as any[]).map(numberOf).filter((n): n is number => n !== null).map(Math.abs), 0);
+        const left = sets.find((d: any) => d.yAxisID !== 'y1');
+        const right = sets.find((d: any) => d.yAxisID === 'y1');
+        if (left && peak(left)) parts.push(`Left axis up to about ${formatAxisNumber(peak(left))}.`);
+        if (right && peak(right)) parts.push(`Right axis up to about ${formatForMetricName(peak(right), right.qiSourceKey || right.label)}.`);
+        return parts.join(' ');
+    })();
+
     const card = (
         <div data-appearance={isDark ? 'dark' : 'light'} className={`qi-visual h-full w-full flex flex-col overflow-hidden bg-transparent ${isFullscreen ? 'is-fullscreen' : ''}`}>
             {/* Controls - Hidden on Dashboard */}
@@ -2789,7 +2825,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                     className="absolute inset-0"
                     style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', width: `${100 / zoom}%`, height: `${100 / zoom}%` }}
                 >
-                    <div className="relative w-full h-full">
+                    <div className="relative w-full h-full" {...(chartInWords ? { role: 'img', 'aria-label': chartInWords } : {})}>
                         {renderChart()}
                     </div>
                 </div>

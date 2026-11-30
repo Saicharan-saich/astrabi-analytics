@@ -8,6 +8,7 @@ import type {
 } from './types';
 import { decimalsFor } from '../../utils/numberKind';
 import { isRateName } from '../../utils/numberKind';
+import { percentsAsPoints } from './resultProfiler';
 import { correlationInWords, friendlyNumber, plainName } from './plainLabels';
 
 interface ResultNarrativeInput {
@@ -281,11 +282,13 @@ function buildScalarNarrative(input: ResultNarrativeInput, metric: string): Resu
 
 export function buildResultNarrative(input: ResultNarrativeInput): ResultNarrative | null {
     if (!input.data?.length) return null;
+    // Sentences speak in points: a fraction rate (0.071) reads 7.1%, never 0.1%.
+    input = { ...input, data: percentsAsPoints(input.data, input.profile) };
     narrativeCurrency = input.currency || '';
     const { data, profile, plan } = input;
     let metrics = profile.metricColumns.filter(column => Object.prototype.hasOwnProperty.call(data[0], column));
     // "No-show rate by neighbourhood": lead with the rate, not the count beside it.
-    const rateFirst = metrics.find(column => isRateName(column));
+    const rateFirst = metrics.find(column => isRateName(column) || profile.metricSemanticTypes[column] === 'percentage');
     if (rateFirst && metrics[0] !== rateFirst && (/\b(rate|share|percent|percentage|proportion|how often|likely)\b|%/i.test(input.question) || !/\b(how many|count|number of|most)\b/i.test(input.question))) {
         metrics = [rateFirst, ...metrics.filter(column => column !== rateFirst)];
     }

@@ -322,6 +322,8 @@ export interface ResultProfile {
     metricsScaleMismatch: number;
     /** Semantic types of the metric columns */
     metricSemanticTypes: Record<string, SemanticType>;
+    /** For percentage columns: already ×100 ("points", 12.5 = 12.5%) or a fraction (0.125). */
+    percentScales?: Record<string, 'points' | 'fraction'>;
     /** Whether the data is already pivoted (wide format) */
     isPivoted: boolean;
     /** Whether it's a single scalar result */
