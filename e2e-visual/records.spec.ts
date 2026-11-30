@@ -37,7 +37,8 @@ async function go(page: Page, name: string | RegExp) {
     const find = () => page.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name }).first();
     let nav = find();
     if (!(await nav.isVisible().catch(() => false))) {
-        await page.getByRole('button', { name: 'Open navigation', exact: true }).click().catch(() => {});
+        const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
+        if (await menu.isVisible().catch(() => false)) await menu.click();
         nav = find();
     }
     if (!(await nav.isVisible().catch(() => false))) { await openNavGroups(page); nav = find(); }

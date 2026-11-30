@@ -503,7 +503,8 @@ for (const theme of ['light', 'dark'] as const) {
         await page.route('**/api/llm/chat', route => { aiCalls++; return route.abort(); });
         let open = page.getByRole('button', { name: /Data Story/ }).first();
         if (!(await open.isVisible().catch(() => false))) {
-            await page.getByRole('button', { name: 'Open navigation', exact: true }).click().catch(() => {});
+            const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
+            if (await menu.isVisible().catch(() => false)) await menu.click();
             open = page.getByRole('button', { name: /Data Story/ }).first();
         }
         if (!(await open.isVisible().catch(() => false))) { await openNavGroups(page); open = page.getByRole('button', { name: /Data Story/ }).first(); }
