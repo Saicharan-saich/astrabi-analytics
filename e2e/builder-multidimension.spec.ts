@@ -153,8 +153,23 @@ test('adding a third grouping dimension automatically shows facet panels', async
     await page.getByRole('button', { name: /A column…/i }).click();
     await page.getByRole('option', { name: 'Period label', exact: true }).click();
     await expect(page.getByText('Small Multiples', { exact: true })).toBeVisible({ timeout: 30000 });
-    await expect(page.locator('.qi-visual-stage span[title="FY2022-23"]')).toBeVisible();
-    await expect(page.locator('.qi-visual-stage span[title="FY2023-24"]')).toBeVisible();
+    await expect(page.locator('.qi-visual-stage [title="FY2022-23"]')).toBeVisible();
+    await expect(page.locator('.qi-visual-stage [title="FY2023-24"]')).toBeVisible();
+    await expect(page.getByText('2 panels', { exact: true })).toBeVisible();
+
+    // Any panel opens full screen to look at it properly: step through the
+    // panels, see the rows as a table, and Escape returns to the grid.
+    await page.getByRole('button', { name: 'Expand FY2022-23', exact: true }).click();
+    const focus = page.getByRole('dialog', { name: /FY2022-23/ });
+    await expect(focus).toBeVisible();
+    await expect(focus.getByText('1 of 2', { exact: true })).toBeVisible();
+    await expect(focus.locator('canvas')).toBeVisible();
+    await focus.getByRole('button', { name: 'Next panel' }).click();
+    await expect(page.getByRole('dialog', { name: /FY2023-24/ })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Table', exact: true }).click();
+    await expect(page.getByRole('dialog').locator('table tbody tr').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('2 panels', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Labels All', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Labels All', exact: true }).click();

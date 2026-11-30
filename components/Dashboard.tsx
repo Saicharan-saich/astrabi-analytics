@@ -3,6 +3,7 @@ import { Responsive, WidthProvider } from 'react-grid-layout';
 const ResponsiveGridLayout = WidthProvider(Responsive) as any;
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
+import { ChartFocus, FocusTable, FocusViewSwitch } from './ChartFocus';
 import { DashboardResultVisualization } from './DashboardResultVisualization';
 import { effectiveDataLabelMode, toggleDataLabels } from '../utils/dataLabelVisibility';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -233,6 +234,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ dataset, onAddResult, onEd
   const [presentOnlyReady, setPresentOnlyReady] = useState(true);
   const dashboardRef = useRef<HTMLDivElement>(null);
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
+  const [focusedCardView, setFocusedCardView] = useState<'chart' | 'table'>('chart');
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterColumn, setFilterColumn] = useState<string>('');
   const [filterMeasureOp, setFilterMeasureOp] = useState<'>' | '<' | '=' | '!=' | '>=' | '<='>('>');
@@ -1408,6 +1411,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ dataset, onAddResult, onEd
             isDraggable={true}
             isResizable={true}
             draggableHandle=".drag-handle"
+            draggableCancel="button, input, textarea, select, .qi-dash-card-actions"
             compactType="vertical"
             margin={[16, 16]}
             containerPadding={[24, 0]}
@@ -1478,6 +1482,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ dataset, onAddResult, onEd
                         <Tag className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        onClick={(e) => { e.stopPropagation(); setFocusedCardId(item.id); setFocusedCardView('chart'); }}
+                        className="qi-dash-icon-button p-1.5"
+                        title="Full screen"
+                        aria-label={`Open ${item.title || 'this chart'} full screen`}
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
                         onClick={(e) => { e.stopPropagation(); onEdit?.(item); }}
                         className="qi-dash-icon-button p-1.5"
                         title="Edit in Workbench"
@@ -1543,6 +1555,44 @@ export const Dashboard: React.FC<DashboardProps> = ({ dataset, onAddResult, onEd
             })}
           </ResponsiveGridLayout>
         )}
+
+        {/* One card opened full screen, to look at it properly; ← → step through the cards. */}
+        {(() => {
+          const at = focusedCardId ? items.findIndex(i => i.id === focusedCardId) : -1;
+          if (at < 0) return null;
+          const item = items[at];
+          const shown = visibleResult(item);
+          const rows = getFilteredData(item);
+          return (
+            <ChartFocus
+              title={item.title || 'Chart'}
+              subtitle={item.note || (item.datasetName ? `From ${item.datasetName}` : undefined)}
+              position={`${at + 1} of ${items.length}`}
+              onPrevious={at > 0 ? () => setFocusedCardId(items[at - 1].id) : undefined}
+              onNext={at < items.length - 1 ? () => setFocusedCardId(items[at + 1].id) : undefined}
+              onClose={() => setFocusedCardId(null)}
+              tools={item.result.needsLocalData ? undefined : <FocusViewSwitch view={focusedCardView} onChange={setFocusedCardView} />}
+            >
+              {item.result.needsLocalData ? missingDataView(item) : focusedCardView === 'table' ? (
+                <FocusTable
+                  rows={(shown.data && shown.data.length ? shown.data : rows) || []}
+                  columns={Object.keys(((shown.data && shown.data[0]) || (rows && rows[0]) || {})).filter(k => !k.startsWith('__')).map(k => ({ key: k, label: k.replace(/_/g, ' '), numeric: typeof ((shown.data && shown.data[0]) || rows[0])?.[k] === 'number' }))}
+                />
+              ) : (
+                <div className="qi-focus-chart">
+                  <ErrorBoundary compact label={item.title || 'Chart'}>
+                    {sqlFilterView(item) || <DashboardResultVisualization
+                      result={shown}
+                      data={rows}
+                      formatting={item.result.formatting || formatting}
+                      onPointSelect={(selection: any) => { setFocusedCardId(null); handleCardPointSelect(item)?.(selection); }}
+                    />}
+                  </ErrorBoundary>
+                </div>
+              )}
+            </ChartFocus>
+          );
+        })()}
 
         {showPresentPicker && (
           <PresentDashboardDialog

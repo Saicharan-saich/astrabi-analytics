@@ -2,7 +2,7 @@ import { test, type Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { auditLightMode } from './audit';
-import { boot, OUT } from './boot';
+import { boot, OUT, openNavGroups } from './boot';
 
 /** Walk screens and pop-ups in light mode; record dark leftovers and invisible text. */
 test('light mode audit', async ({ page }) => {
@@ -23,6 +23,7 @@ test('light mode audit', async ({ page }) => {
             await click(page.getByRole('button', { name: 'Open navigation', exact: true }));
             button = page.getByRole('button', { name: label, exact: true });
         }
+        if (!(await button.first().isVisible().catch(() => false))) { await openNavGroups(page); button = page.getByRole('button', { name: label, exact: true }); }
         return click(button);
     };
 

@@ -28,7 +28,7 @@ import { Chart, Bar, Line, Pie, Doughnut, PolarArea, Radar, Scatter, Bubble } fr
 import { TreemapController, TreemapElement } from 'chartjs-chart-treemap';
 import {
     BarChart2, LineChart as LineChartIcon, TrendingUp, PieChart as PieIcon,
-    Activity, Grid, Disc, Palette, Download, ZoomIn, ZoomOut, RotateCcw, Globe, X,
+    Activity, Grid, Disc, Palette, Download, ZoomIn, ZoomOut, RotateCcw, Globe, X, Maximize2, Minimize2,
     LayoutGrid, Circle, Hexagon, ScatterChart, CircleDot, ChevronDown, Sparkles
 } from 'lucide-react';
 import { canvasMeasure, fitAxisLabel, readableInkOn, truncateToWidth } from '../utils/axisLabels';
@@ -87,6 +87,7 @@ import { useAppStore } from '../store/useAppStore';
 import { doughnutCenterPlugin, stackTotalsPlugin, targetLinePlugin } from './charts/cleanChartPlugins';
 import { targetFor } from '../utils/targets';
 import { MoreMenu } from './MoreMenu';
+import { createPortal } from 'react-dom';
 import { arcLegendMode, RATE_NAME } from '../utils/answerGuard';
 
 interface ChartVisualizationProps {
@@ -259,6 +260,20 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
     const transformedDataRef = useRef<any[]>([]);
     const resolvedRef = (chartContainerRef || localChartRef) as React.RefObject<HTMLDivElement>;
     const [zoom, setZoom] = useState(1);
+    // Full screen, to look at a chart properly. Escape leaves it (after any open menu).
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    useEffect(() => {
+        if (!isFullscreen) return;
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            if (document.querySelector('[role="menu"], [role="listbox"]')) return;
+            setIsFullscreen(false);
+        };
+        document.addEventListener('keydown', onKey);
+        const overflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; };
+    }, [isFullscreen]);
     const [chartSelectorOpen, setChartSelectorOpen] = useState(false);
 
     // The chart surface follows the app theme. Reading an ancestor's computed
@@ -2604,8 +2619,8 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         return <ChartComponent ref={chartRef} data={chartData as any} options={chartOptions} plugins={plugins} />;
     };
 
-    return (
-        <div data-appearance={isDark ? 'dark' : 'light'} className="qi-visual h-full w-full flex flex-col overflow-hidden bg-transparent">
+    const card = (
+        <div data-appearance={isDark ? 'dark' : 'light'} className={`qi-visual h-full w-full flex flex-col overflow-hidden bg-transparent ${isFullscreen ? 'is-fullscreen' : ''}`}>
             {/* Controls - Hidden on Dashboard */}
             {!hideControls && (
                 <div className={`qi-visual-toolbar flex items-center gap-3 border-b px-4 py-2.5 shrink-0 ${isDark ? 'border-white/10' : 'border-slate-100'}`}>
@@ -2742,6 +2757,15 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                             )}
                         </button>
                     )}
+                    <button
+                        type="button"
+                        className={`qi-viz-btn qi-viz-icon ${isFullscreen ? 'is-active' : ''}`}
+                        onClick={() => setIsFullscreen(value => !value)}
+                        aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+                        title={isFullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
+                    >
+                        {isFullscreen ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
+                    </button>
                     <MoreMenu
                         label="More chart actions"
                         items={[
@@ -2771,5 +2795,21 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                 </div>
             </div>
         </div>
+    );
+
+    // Full screen: the same chart, with all its controls, over the page.
+    if (!isFullscreen) return card;
+    return (
+        <>
+            <div className="qi-visual-placeholder h-full w-full" aria-hidden />
+            {createPortal(
+                <div className="qi-focus-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setIsFullscreen(false); }}>
+                    <div className="qi-focus qi-focus-card" role="dialog" aria-modal="true" aria-label={`${friendlySeriesLabel(yLabel) || 'Chart'}, full screen`}>
+                        {card}
+                    </div>
+                </div>,
+                document.body,
+            )}
+        </>
     );
 };

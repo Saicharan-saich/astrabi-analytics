@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'path';
 
-import { boot, shoot, OUT } from './boot';
+import { boot, shoot, OUT, openNavGroups } from './boot';
 
 /**
  * Records with nothing to add up: a generated appointments file (shaped like
@@ -40,6 +40,7 @@ async function go(page: Page, name: string | RegExp) {
         await page.getByRole('button', { name: 'Open navigation', exact: true }).click().catch(() => {});
         nav = find();
     }
+    if (!(await nav.isVisible().catch(() => false))) { await openNavGroups(page); nav = find(); }
     await nav.click();
 }
 

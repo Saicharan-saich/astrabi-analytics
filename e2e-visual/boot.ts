@@ -124,3 +124,13 @@ export async function shoot(page: Page, name: string) {
     if (blocked?.length) throw new Error(`The security policy blocked something on "${name}":\n${[...new Set(blocked)].join('\n')}`);
 }
 
+
+/** Open the side menu's folded groups ("More tools", "Admin"), so every page is reachable. */
+export async function openNavGroups(page: Page) {
+    const folded = page.locator('.qi-nav-group-toggle[aria-expanded="false"]');
+    for (let i = await folded.count(); i > 0; i--) {
+        const toggle = folded.first();
+        if (!(await toggle.isVisible().catch(() => false))) break;
+        await toggle.click();
+    }
+}

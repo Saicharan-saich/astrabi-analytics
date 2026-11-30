@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'path';
 
-import { boot, shoot, OUT } from './boot';
+import { boot, shoot, OUT, openNavGroups } from './boot';
 
 /** Click across a chart until a mark is hit and the explore menu opens. */
 async function openExploreMenu(page: Page, canvas: ReturnType<Page['locator']>) {
@@ -135,6 +135,7 @@ for (const theme of ['light', 'dark'] as const) {
                 if (await toggle.isVisible().catch(() => false)) await toggle.click();
                 button = page.getByRole('button', { name: label, exact: true }).first();
             }
+            if (!(await button.isVisible().catch(() => false))) { await openNavGroups(page); button = page.getByRole('button', { name: label, exact: true }).first(); }
             if (await button.isVisible().catch(() => false)) { await button.click(); return true; }
             return false;
         };
@@ -226,6 +227,49 @@ for (const theme of ['light', 'dark'] as const) {
         // Both months on one chart, and the change in words.
         await expect(page.locator('.qi-builder-headline-finding')).toContainText(/In total: [\d,.]+ against [\d,.]+ in the same days of the month before \([+−]\d/, { timeout: 20000 });
         await shoot(page, `07-builder-ai-compare-${theme}`);
+    });
+
+    test(`full screen charts ${theme}`, async ({ page }) => {
+        test.setTimeout(150_000);
+        await page.setViewportSize({ width: 1440, height: 950 });
+        await boot(page, theme, 'DASHBOARD');
+        // A dashboard card opens full screen; ← → step through the cards; Table shows its rows.
+        const card = page.locator('.qi-dash-card').first();
+        await card.hover();
+        await card.getByRole('button', { name: /full screen$/ }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByText(/^1 of \d+$/)).toBeVisible();
+        await expect(dialog.locator('canvas').first()).toBeVisible();
+        await page.waitForTimeout(700);
+        await shoot(page, `08-full-screen-card-${theme}`);
+        await page.keyboard.press('ArrowRight');
+        await expect(dialog.getByText(/^2 of \d+$/)).toBeVisible();
+        await dialog.getByRole('button', { name: 'Table', exact: true }).click();
+        await expect(dialog.locator('table tbody tr').first()).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        // The builder's chart goes full screen with all its controls.
+        let nav = page.getByRole('button', { name: 'Question Builder', exact: true }).first();
+        if (!(await nav.isVisible().catch(() => false))) {
+            await page.getByRole('button', { name: 'Open navigation', exact: true }).click().catch(() => {});
+            nav = page.getByRole('button', { name: 'Question Builder', exact: true }).first();
+        }
+        await nav.click();
+        const ask = page.getByRole('region', { name: 'Ask in your own words' });
+        await ask.getByLabel('Ask in your own words').fill('revenue by month');
+        await ask.getByLabel('Ask in your own words').press('Enter');
+        await expect(page.locator('.qi-builder-headline-title')).toContainText(/revenue by month/i, { timeout: 20000 });
+        await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+        const full = page.getByRole('dialog', { name: /full screen/ });
+        await expect(full).toBeVisible();
+        await expect(full.getByRole('button', { name: 'Style', exact: true })).toBeVisible();
+        await page.waitForTimeout(700);
+        await shoot(page, `08-full-screen-builder-${theme}`);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible();
     });
 
     test(`builder: why did it change ${theme}`, async ({ page }) => {
@@ -462,6 +506,7 @@ for (const theme of ['light', 'dark'] as const) {
             await page.getByRole('button', { name: 'Open navigation', exact: true }).click().catch(() => {});
             open = page.getByRole('button', { name: /Data Story/ }).first();
         }
+        if (!(await open.isVisible().catch(() => false))) { await openNavGroups(page); open = page.getByRole('button', { name: /Data Story/ }).first(); }
         await open.click();
         await page.locator('.qi-story-slide').waitFor({ timeout: 15000 });
         const slides = await page.locator('.qi-story-dots button').count();

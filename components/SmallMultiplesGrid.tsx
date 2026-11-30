@@ -1,5 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Maximize2 } from 'lucide-react';
 import { ChartVisualization } from './ChartVisualization';
+import { ChartFocus, FocusTable, FocusViewSwitch } from './ChartFocus';
 import { FormattingConfig } from '../types';
 import type { ChartPointSelection } from '../utils/explore';
 
@@ -84,13 +86,19 @@ export const SmallMultiplesGrid: React.FC<SmallMultiplesGridProps> = ({
         tableCalculations: [],
     } as FormattingConfig;
 
+    // One panel opened full screen, to look at it properly.
+    const [focused, setFocused] = useState<string | null>(null);
+    const [focusView, setFocusView] = useState<'chart' | 'table'>('chart');
+    const [sameScale, setSameScale] = useState(false);
+    const focusIndex = focused === null ? -1 : sortedKeys.indexOf(focused);
+    const fmt = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
+
     return (
         <div className="w-full h-full overflow-auto p-2">
             {/* Header */}
             <div className="flex items-center gap-3 mb-3 px-2">
                 <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full bg-indigo-500"></div>
-                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                         Small Multiples
                     </span>
                 </div>
@@ -122,16 +130,23 @@ export const SmallMultiplesGrid: React.FC<SmallMultiplesGridProps> = ({
                     return (
                         <div
                             key={dimensionValue}
-                            className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition-shadow"
+                            className="qi-facet-card overflow-hidden flex flex-col"
                         >
                             {/* Facet Header */}
-                            <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 bg-slate-50/50">
-                                <span className="text-sm font-bold text-slate-700 truncate" title={dimensionValue}>
+                            <div className="qi-facet-head">
+                                <button type="button" className="qi-facet-name" title={dimensionValue} onClick={() => { setFocused(dimensionValue); setFocusView('chart'); }}>
                                     {dimensionValue}
-                                </span>
-                                <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full whitespace-nowrap ml-2">
-                                    {total.toLocaleString(undefined, { maximumFractionDigits: 1 })}
-                                </span>
+                                </button>
+                                <span className="qi-facet-total">{fmt(total)}</span>
+                                <button
+                                    type="button"
+                                    className="qi-facet-expand"
+                                    aria-label={`Expand ${dimensionValue}`}
+                                    title="Full screen"
+                                    onClick={() => { setFocused(dimensionValue); setFocusView('chart'); }}
+                                >
+                                    <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+                                </button>
                             </div>
 
                             {/* Mini Chart */}
@@ -157,6 +172,57 @@ export const SmallMultiplesGrid: React.FC<SmallMultiplesGridProps> = ({
                     );
                 })}
             </div>
+
+            {focused !== null && focusIndex >= 0 && (
+                <ChartFocus
+                    title={focused}
+                    badge={fmt(groupTotals[focused] || 0)}
+                    subtitle={<>{yLabel} by {xKey.replace(/_/g, ' ')} · {splitKey.replace(/_/g, ' ')}: <strong>{focused}</strong></>}
+                    position={`${focusIndex + 1} of ${sortedKeys.length}`}
+                    onPrevious={focusIndex > 0 ? () => setFocused(sortedKeys[focusIndex - 1]) : undefined}
+                    onNext={focusIndex < sortedKeys.length - 1 ? () => setFocused(sortedKeys[focusIndex + 1]) : undefined}
+                    onClose={() => setFocused(null)}
+                    tools={<>
+                        {focusView === 'chart' && (
+                            <label className="qi-focus-check">
+                                <input type="checkbox" checked={sameScale} onChange={e => setSameScale(e.target.checked)} />
+                                Same scale as the grid
+                            </label>
+                        )}
+                        <FocusViewSwitch view={focusView} onChange={setFocusView} />
+                    </>}
+                >
+                    {focusView === 'chart' ? (
+                        <div className="qi-focus-chart">
+                            <ChartVisualization
+                                key={focused}
+                                data={groups.get(focused) || []}
+                                config={facetConfig}
+                                xKey={xKey}
+                                yKey={yKey}
+                                yLabel={yLabel}
+                                chartType={facetChartType as any}
+                                seriesKey={seriesKey}
+                                axisRange={sameScale ? { min: globalMin, max: globalMax } : undefined}
+                                disableAutoSeries={!seriesKey}
+                                onChartTypeChange={() => { }}
+                                formatting={{ ...facetFormatting, showXAxis: true, showYAxis: true }}
+                                hideControls={true}
+                                onPointSelect={onPointSelect ? (selection) => { setFocused(null); onPointSelect({ ...selection, facetKey: splitKey, facetValue: focused }); } : undefined}
+                            />
+                        </div>
+                    ) : (
+                        <FocusTable
+                            rows={groups.get(focused) || []}
+                            columns={[
+                                { key: xKey, label: xKey.replace(/_/g, ' ') },
+                                ...(seriesKey ? [{ key: seriesKey, label: seriesKey.replace(/_/g, ' ') }] : []),
+                                { key: yKey, label: yLabel, numeric: true },
+                            ]}
+                        />
+                    )}
+                </ChartFocus>
+            )}
         </div>
     );
 };

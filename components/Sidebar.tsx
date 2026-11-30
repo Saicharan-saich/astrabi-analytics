@@ -53,44 +53,51 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onTogg
 
 
 
-    // Navigation is grouped by the job the user is doing. Tab ids, labels,
-    // permissions and guest filtering are unchanged — only grouping, order
-    // and icons differ, so every page and saved link behaves as before.
-    const dataSection = [
-        { id: Tab.UPLOAD, label: 'Data Source', icon: Upload, requiresUpload: true, tooltip: 'Upload CSV/Excel files or connect to databases like SQL Server to import your data.' },
-        // Dataset preparation lives in one workspace; legacy route IDs remain supported for saved links.
-        { id: Tab.DATASET_SUMMARY, label: 'Dataset Workspace', icon: Table2, activeAlso: exploreDataTabs, tooltip: 'Explore raw and cleaned data, review column mapping and schema, inspect automated cleaning, and use hands-on data studio tools.' },
-        { id: Tab.DERIVED_COLUMNS, label: 'Derived Columns', icon: Wand2, requiresCreateVisuals: true, tooltip: 'AI-suggested and custom derived columns — create new business metrics from your data.' },
+    // Navigation, simplified: the everyday places up front, in the order people
+    // use them; everything else one click away under "More tools" and "Admin".
+    // Tab ids, permissions and guest filtering are unchanged, so every page and
+    // saved link behaves as before.
+    const mainItems = [
+        { id: Tab.DASHBOARD, label: 'Dashboard', icon: Layout, tooltip: 'Your pinned charts, arranged as a dashboard.' },
+        { id: Tab.QUICK_INSIGHTS, label: 'Discover', icon: Compass, requiresCreateVisuals: true, tooltip: 'What stands out in your data — drops, spikes, outliers — explained, with no question needed.' },
+        { id: Tab.BUILDER, label: 'Question Builder', icon: Search, requiresCreateVisuals: true, tooltip: 'Pick what to show and how to split it, or type a question.' },
+        { id: Tab.AI_SQL, label: 'AI SQL', icon: Sparkles, requiresCreateVisuals: true, tooltip: 'Ask in your own words; the answer is checked against your rows.' },
+        ...(hasVisualResult ? [{ id: Tab.VISUAL_PREVIEW, label: 'Visual Result', icon: BarChart2, requiresCreateVisuals: true, sub: true, tooltip: 'Your latest AI SQL answer as a chart.' }] : []),
+        { id: Tab.DATASET_SUMMARY, label: 'Dataset Workspace', icon: Table2, activeAlso: exploreDataTabs, tooltip: 'See your rows, columns and how they were cleaned.' },
+        { id: Tab.ALERTS, label: 'Monitoring', icon: Bell, badge: unreadCount, tooltip: 'Get told when a number crosses a line or a trend changes.' },
     ];
 
-    const askSection = [
-        { id: Tab.BUILDER, label: 'Question Builder', icon: Search, requiresCreateVisuals: true, tooltip: 'A simplified natural-language-style builder: "Show me [metric] by [dimension]" with intuitive dropdowns.' },
-        { id: Tab.AI_SQL, label: 'AI SQL', icon: Sparkles, requiresCreateVisuals: true, tooltip: 'Ask questions in natural language — Claude writes one read-only query, checks it, and creates a visual result.' },
-        ...(hasVisualResult ? [{ id: Tab.VISUAL_PREVIEW, label: 'Visual Result', icon: BarChart2, requiresCreateVisuals: true, tooltip: 'View your latest AI SQL result — chart, table, SQL, and formatting controls.' }] : []),
-        { id: Tab.CUSTOM_QUESTIONS, label: 'Custom Questions', icon: Wrench, requiresManageQuestions: true, tooltip: 'Build custom analytical questions with SQL. Admin only.' },
+    const moreItems = [
+        ...(onDataStory && !hiddenTabs.includes('DATA_STORY') ? [{ id: 'DATA_STORY', label: 'Data Story', icon: BookOpen, requiresCreateVisuals: true, action: onDataStory, tooltip: 'A short story of what your data says, page by page.' }] : []),
+        { id: Tab.SMART_QUESTIONS, label: 'Smart Insights', icon: Lightbulb, requiresCreateVisuals: true, tooltip: 'Questions picked for your data; click one to run it.' },
+        { id: Tab.DERIVED_COLUMNS, label: 'Derived Columns', icon: Wand2, requiresCreateVisuals: true, tooltip: 'Make new measures from your columns, e.g. profit = revenue − cost.' },
+        { id: Tab.CUSTOM_QUESTIONS, label: 'Custom Questions', icon: Wrench, requiresManageQuestions: true, tooltip: 'Write questions in SQL for everyone to use. Admin only.' },
+        { id: Tab.GAME, label: 'GAFS Challenge', icon: Gamepad2, tooltip: 'Learn how every chart is made, in a short game.' },
     ];
 
-    const insightSection = [
-        { id: Tab.QUICK_INSIGHTS, label: 'Discover', icon: Compass, requiresCreateVisuals: true, tooltip: 'Automatic insight discovery — the moment your data loads, it surfaces what stands out (drops, spikes, concentration, outliers), explains the likely root cause, and writes an executive summary. No question required.' },
-        { id: Tab.SMART_QUESTIONS, label: 'Smart Insights', icon: Lightbulb, requiresCreateVisuals: true, tooltip: 'AI-curated questions tailored to your dataset. Click any card to instantly run the analysis.' },
-        { id: Tab.GAME, label: 'GAFS Challenge', icon: Gamepad2, tooltip: 'Every chart is 4 steps: split it up, add something up, filter the rows, put them in order. Learn them by helping a small farm find out what makes money.' },
-    ];
+    const adminItems = userRole === UserRole.ADMIN ? [
+        ...(perms.canManageUsers && onOpenUserManagement ? [{ id: 'MANAGE_USERS', label: 'Manage Users', icon: Users, action: onOpenUserManagement, tooltip: 'Invite people and set what they can do.' }] : []),
+        ...(onOpenTabManager ? [{ id: 'MANAGE_TABS', label: 'Manage Tabs', icon: Settings, action: onOpenTabManager, tooltip: 'Choose which pages people see.' }] : []),
+        { id: Tab.USER_INSIGHTS, label: 'User Insights', icon: Activity, requiresManageUsers: true, tooltip: 'Who uses what: logins, questions, uploads.' },
+        { id: Tab.BENCHMARK, label: 'Benchmark Lab', icon: Beaker, tooltip: 'Run the AI SQL accuracy benchmark.' },
+        { id: Tab.AI_SQL_ENGINES, label: 'AI SQL Engines', icon: SlidersHorizontal, tooltip: 'Control how AI SQL reasons, checks and repairs.' },
+    ] : [];
 
-    const viewSection = [
-        { id: Tab.DASHBOARD, label: 'Dashboard', icon: Layout, tooltip: 'View all your pinned analyses in a dashboard layout with drag-and-drop arrangement.' },
-        { id: Tab.ALERTS, label: 'Monitoring', icon: Bell, badge: unreadCount, tooltip: 'Create business rules to monitor metrics. Get alerted when thresholds are crossed or trends change.' },
-    ];
-
-    const adminSection = [
-        ...(userRole === UserRole.ADMIN ? [{ id: Tab.USER_INSIGHTS, label: 'User Insights', icon: Activity, requiresManageUsers: true, tooltip: 'View usage analytics per user — logins, queries, uploads, and engagement scores. Admin only.' }] : []),
-        ...(userRole === UserRole.ADMIN ? [{ id: Tab.BENCHMARK, label: 'Benchmark Lab', icon: Beaker, tooltip: 'Run the versioned 150-question AI SQL accuracy benchmark and export reproducible evidence. Admin only.' }] : []),
-        ...(userRole === UserRole.ADMIN ? [{ id: Tab.AI_SQL_ENGINES, label: 'AI SQL Engines', icon: SlidersHorizontal, tooltip: 'Control global AI SQL reasoning, verification, and repair stages. Admin only.' }] : []),
-    ];
+    // Folded groups remember whether they're open, and open by themselves
+    // when you're on one of their pages.
+    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+        try { return JSON.parse(localStorage.getItem('qi-nav-groups') || '{}') || {}; } catch { return {}; }
+    });
+    const toggleGroup = (key: string) => setOpenGroups(prev => {
+        const next = { ...prev, [key]: !prev[key] };
+        try { localStorage.setItem('qi-nav-groups', JSON.stringify(next)); } catch { /* private mode */ }
+        return next;
+    });
 
     const filterItems = (items: any[]) => items.filter(item => {
         // Guest contributors always receive the same intentionally small
         // onboarding navigation, independent of admin tab customisation.
-        if (isGuest) return isGuestPrimaryTab(item.id);
+        if (isGuest) return !item.action && isGuestPrimaryTab(item.id);
         if (item.requiresUpload && !perms.canUpload) return false;
         if (item.requiresEditSchema && !perms.canEditSchema) return false;
         if (item.requiresCreateVisuals && !perms.canCreateVisuals) return false;
@@ -128,10 +135,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onTogg
         return (
             <Tooltip key={item.id} text={item.tooltip || ''} position="right" delay={400}>
                 <button
-                    onClick={() => onTabChange(item.id)}
+                    onClick={() => (item.action ? item.action() : onTabChange(item.id))}
                     aria-current={isActive ? 'page' : undefined}
                     className={classNames(
-                        "w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-colors duration-150 group relative text-[13px] font-medium",
+                        "qi-nav-item w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-colors duration-150 group relative text-[13.5px] font-medium",
+                        item.sub && "qi-nav-sub",
                         isActive
                             ? isDark ? "text-violet-200" : "text-violet-700"
                             : isDark
@@ -158,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onTogg
                     )}
 
                     <span className={classNames(
-                        "relative w-7 h-7 rounded-lg flex items-center justify-center transition-colors duration-150 shrink-0",
+                        "qi-nav-icon relative w-7 h-7 rounded-lg flex items-center justify-center transition-colors duration-150 shrink-0",
                         isActive
                             ? isDark ? "bg-violet-500/20 text-violet-300" : "bg-white text-violet-600 shadow-sm"
                             : isDark ? "bg-white/[0.04] text-gray-500 group-hover:bg-white/[0.07] group-hover:text-gray-300" : "bg-gray-100 text-gray-400 group-hover:bg-white group-hover:text-gray-600"
@@ -167,12 +175,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onTogg
                     </span>
                     <span className="relative">{item.label}</span>
                     {/* Info button — appears on hover */}
-                    <span
+                    {!item.action && <span
                         className="qi-nav-info relative ml-auto opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150"
                         onClick={e => e.stopPropagation()}
                     >
                         <PageInfoButton pageKey={item.id as PageKey} />
-                    </span>
+                    </span>}
                     {item.badge > 0 && (
                         <span className="relative ml-auto flex items-center gap-1">
                             <span className="relative flex h-2 w-2">
@@ -187,172 +195,114 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onTogg
         );
     };
 
-    const renderSectionHeading = (label: string) => (
-        <div className={`px-3 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-            {label}
-        </div>
-    );
-
-    const renderSection = (label: string, items: any[]) => {
-        const filtered = filterItems(items);
-        if (filtered.length === 0) return null;
+    const renderGroup = (key: string, label: string, icon: React.ReactNode, items: any[]) => {
+        const shown = filterItems(items);
+        if (!shown.length) return null;
+        const holdsActive = shown.some(item => activeTab === item.id || (item.activeAlso?.includes(activeTab) ?? false));
+        const open = Boolean(openGroups[key]) || holdsActive;
+        const listId = `${navGroupId}-${key}`;
         return (
-            <div role="group" aria-label={label}>
-                {renderSectionHeading(label)}
-                <div className="space-y-0.5">
-                    {filtered.map(renderNavItem)}
-                </div>
+            <div className="qi-nav-group">
+                <button
+                    type="button"
+                    className="qi-nav-group-toggle"
+                    aria-expanded={open}
+                    aria-controls={listId}
+                    onClick={() => toggleGroup(key)}
+                >
+                    <span className="qi-nav-group-icon" aria-hidden>{icon}</span>
+                    <span>{label}</span>
+                    <span className="qi-nav-group-count">{shown.length}</span>
+                    <ChevronRight className={classNames('qi-nav-group-chevron w-3.5 h-3.5', open && 'is-open')} aria-hidden />
+                </button>
+                {open && (
+                    <div id={listId} role="group" aria-label={label} className="space-y-0.5 mt-0.5">
+                        {shown.map(renderNavItem)}
+                    </div>
+                )}
             </div>
         );
     };
 
+    const initials = currentUser ? currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : '';
+    const canAddData = !isGuest ? (perms.canUpload && !hiddenTabs.includes(Tab.UPLOAD)) : isGuestPrimaryTab(Tab.UPLOAD);
+
     return (
-        <div className="app-sidebar-content flex flex-col h-full p-3">
+        <div className="app-sidebar-content qi-nav flex flex-col h-full p-3">
             {/* Header */}
-            <div className="flex items-center justify-between mb-4 px-1">
+            <div className="flex items-center justify-between mb-3 px-1">
                 <div className="flex items-center gap-2.5">
-                    <div className="relative">
-                        <div className={`absolute -inset-0.5 rounded-xl ${isDark ? 'bg-gradient-to-br from-violet-500/30 to-indigo-500/30' : 'bg-gradient-to-br from-violet-200 to-indigo-200'} blur-sm`} />
-                        <img src="/logo.jpg" alt="QuickInsight" className="relative w-8 h-8 rounded-lg object-cover shadow-sm ring-1 ring-white/10" />
-                    </div>
-                    <div>
-                        <span className="font-extrabold text-[15px] tracking-tight block leading-tight gradient-text-brand">QuickInsight</span>
-                        <span className={`text-[11px] font-medium tracking-wide ${isDark ? 'text-gray-500' : 'text-gray-400'
-                            }`}>Analytics Platform</span>
-                    </div>
+                    <img src="/logo.jpg" alt="" className="w-8 h-8 rounded-lg object-cover ring-1 ring-black/5" />
+                    <span className="qi-nav-brand">QuickInsight</span>
                 </div>
                 <button
                     onClick={onToggle}
-                    className={`p-1.5 rounded-lg transition-all duration-200 ${isDark ? 'hover:bg-white/10 text-gray-500 hover:text-gray-300 hover:rotate-90' : 'hover:bg-gray-100 text-gray-400 hover:text-gray-600 hover:rotate-90'
-                        }`}
-                    title="Toggle Sidebar"
+                    className="qi-nav-icon-btn"
+                    title="Hide the menu"
+                    aria-label="Hide the menu"
                 >
                     <X className="w-4 h-4" />
                 </button>
             </div>
 
-            {/* Divider — gradient line */}
-            <div className={`mx-2 mb-3 h-px ${isDark ? 'bg-gradient-to-r from-transparent via-white/[0.08] to-transparent' : 'bg-gradient-to-r from-transparent via-gray-200 to-transparent'}`} />
+            {/* The one thing to do first: bring in data */}
+            {canAddData && (
+                <button
+                    type="button"
+                    onClick={() => onTabChange(Tab.UPLOAD)}
+                    aria-current={activeTab === Tab.UPLOAD ? 'page' : undefined}
+                    className={classNames('qi-nav-add', activeTab === Tab.UPLOAD && 'is-active')}
+                    title="Upload a file or connect a database"
+                >
+                    <Upload className="w-4 h-4" aria-hidden />
+                    <span>Data Source</span>
+                </button>
+            )}
 
             {/* Navigation */}
             <LayoutGroup id={navGroupId}>
-            <nav className="flex-1 min-h-0 overflow-y-auto space-y-4 stagger-in" aria-label="Main">
-                {renderSection('Data', dataSection)}
-                {renderSection('Ask', askSection)}
-                {renderSection('Insights', insightSection)}
-                {/* Data Story special button */}
-                {!isGuest && onDataStory && perms.canCreateVisuals && !hiddenTabs.includes('DATA_STORY') && (
-                    <div className="px-1">
-                        <button
-                            onClick={onDataStory}
-                            className={classNames(
-                                'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-colors duration-150 border',
-                                isDark
-                                    ? 'bg-gradient-to-r from-violet-500/10 to-indigo-500/5 text-violet-200 border-violet-500/20 hover:from-violet-500/20 hover:to-indigo-500/10 hover:border-violet-400/30'
-                                    : 'bg-gradient-to-r from-violet-50 to-indigo-50 text-violet-700 border-violet-200 hover:from-violet-100 hover:to-indigo-100'
-                            )}
-                        >
-                            <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isDark ? 'bg-violet-500/20 text-violet-300' : 'bg-white text-violet-600 shadow-sm'}`}>
-                                <BookOpen className="w-[15px] h-[15px]" />
-                            </span>
-                            <span>Data Story</span>
-                            <span className={`ml-auto text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full ${isDark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-100 text-emerald-700'}`}>New</span>
-                        </button>
-                    </div>
-                )}
-                {renderSection('Share & monitor', viewSection)}
-                {renderSection('Admin', adminSection)}
+            <nav className="flex-1 min-h-0 overflow-y-auto space-y-3 stagger-in" aria-label="Main">
+                <div className="space-y-0.5">
+                    {filterItems(mainItems).map(renderNavItem)}
+                </div>
+                <div className="qi-nav-groups">
+                    {renderGroup('more', 'More tools', <Zap className="w-3.5 h-3.5" />, moreItems)}
+                    {renderGroup('admin', 'Admin', <Crown className="w-3.5 h-3.5" />, adminItems)}
+                </div>
             </nav>
             </LayoutGroup>
 
-            {/* User Section */}
-            <div className="shrink-0 mt-auto pt-2 space-y-1.5">
-                <div className={`mx-2 mb-2 h-px ${isDark ? 'bg-gradient-to-r from-transparent via-white/[0.08] to-transparent' : 'bg-gradient-to-r from-transparent via-gray-200 to-transparent'}`} />
-
-                {perms.canManageUsers && onOpenUserManagement && (
-                    <button
-                        onClick={onOpenUserManagement}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 text-[13px] font-medium ${isDark ? 'text-gray-400 hover:bg-white/[0.04] hover:text-gray-200' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                            }`}
+            {/* You */}
+            {currentUser && (
+                <div className="qi-nav-me shrink-0 mt-2">
+                    <div
+                        className="qi-nav-avatar"
+                        style={{ backgroundColor: currentUser.avatar || '#c2461f' }}
+                        aria-hidden
                     >
-                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${isDark ? 'bg-white/[0.04] text-gray-500' : 'bg-gray-100 text-gray-400'}`}>
-                            <Users className="w-[15px] h-[15px]" />
-                        </div>
-                        <span>Manage Users</span>
-                    </button>
-                )}
-
-                {userRole === UserRole.ADMIN && onOpenTabManager && (
-                    <button
-                        onClick={onOpenTabManager}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 text-[13px] font-medium ${isDark ? 'text-gray-400 hover:bg-white/[0.04] hover:text-gray-200' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                            }`}
-                    >
-                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${isDark ? 'bg-white/[0.04] text-gray-500' : 'bg-gray-100 text-gray-400'}`}>
-                            <Settings className="w-[15px] h-[15px]" />
-                        </div>
-                        <span>Manage Tabs</span>
-                    </button>
-                )}
-
-                {currentUser && (
-                    <div className={`rounded-xl p-3 border transition-all ${isDark ? 'bg-gradient-to-br from-white/[0.03] to-white/[0.01] border-white/[0.06] hover:border-violet-500/20' : 'bg-gradient-to-br from-gray-50 to-white border-gray-200 hover:border-violet-200'
-                        }`}>
-                        <div className="flex items-center gap-2.5">
-                            {/* Avatar with gradient ring */}
-                            <div className="relative shrink-0">
-                                <div className="absolute -inset-0.5 rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 opacity-60" />
-                                <div
-                                    className="relative w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-md"
-                                    style={{ backgroundColor: currentUser.avatar || '#7c3aed' }}
-                                >
-                                    {currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
-                                </div>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                                <div className={`text-sm font-bold truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>{currentUser.name}</div>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-bold border ${getRoleBadgeClasses(currentUser.role)}`}>
-                                        {getRoleIcon(currentUser.role)}
-                                        {isGuest ? 'Guest Contributor' : ROLE_PERMISSIONS[currentUser.role].label}
-                                    </span>
-                                </div>
-                            </div>
-                            {!isGuest && (
-                                <button
-                                    onClick={() => setShowAccount(true)}
-                                    className={`p-1.5 rounded-lg transition-all duration-200 shrink-0 ${isDark ? 'text-gray-500 hover:text-violet-400 hover:bg-violet-500/10' : 'text-gray-400 hover:text-violet-500 hover:bg-violet-50'
-                                        }`}
-                                    title="Your account"
-                                    aria-label="Your account"
-                                >
-                                    <Settings className="w-4 h-4" />
-                                </button>
-                            )}
-                            <button
-                                onClick={async () => await logout()}
-                                className={`p-1.5 rounded-lg transition-all duration-200 shrink-0 ${isDark ? 'text-gray-500 hover:text-red-400 hover:bg-red-500/10' : 'text-gray-400 hover:text-red-500 hover:bg-red-50'
-                                    }`}
-                                title="Sign Out"
-                            >
-                                <LogOut className="w-4 h-4" />
-                            </button>
+                        {initials}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                        <div className="qi-nav-me-name truncate">{currentUser.name}</div>
+                        <div className="qi-nav-me-role">
+                            {getRoleIcon(currentUser.role)}
+                            {isGuest ? 'Guest Contributor' : ROLE_PERMISSIONS[currentUser.role].label}
                         </div>
                     </div>
-                )}
-
-                <div className="mt-1.5 px-3 py-1 flex items-center justify-center gap-2">
-                    <span className={`text-[11px] font-mono ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>v3.0</span>
-                    <span className={`text-[11px] ${isDark ? 'text-gray-700' : 'text-gray-300'}`}>·</span>
-                    <button
-                        onClick={() => onTabChange(Tab.LEGAL)}
-                        className={`text-xs font-semibold transition-colors flex items-center gap-1.5 rounded-md px-1.5 py-1 ${isDark ? 'text-slate-400 hover:text-indigo-300 hover:bg-white/[0.05]' : 'text-slate-600 hover:text-indigo-700 hover:bg-indigo-50'}`}
-                    >
-                        <Shield className="w-3.5 h-3.5" />
-                        Privacy & Terms
+                    {!isGuest && (
+                        <button onClick={() => setShowAccount(true)} className="qi-nav-icon-btn" title="Your account" aria-label="Your account">
+                            <Settings className="w-4 h-4" />
+                        </button>
+                    )}
+                    <button onClick={async () => await logout()} className="qi-nav-icon-btn is-danger" title="Sign out" aria-label="Sign out">
+                        <LogOut className="w-4 h-4" />
                     </button>
                 </div>
-            </div>
+            )}
+            <button type="button" onClick={() => onTabChange(Tab.LEGAL)} className="qi-nav-legal">
+                <Shield className="w-3 h-3" aria-hidden />
+                Privacy & Terms
+            </button>
 
             {showAccount && currentUser && (
                 <AccountDialog email={currentUser.email}

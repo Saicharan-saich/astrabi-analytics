@@ -6526,3 +6526,86 @@ html.dark .qi-builder-needs { color: #fbbf24; }
 }
 :root.dark:is(.dark) .qi-cmd-primary { background-color: #c2461f !important; color: #fff !important; border-color: transparent !important; }
 :root.dark:is(.dark) .qi-cmd-primary:hover { background-color: #a13a19 !important; }
+
+/* ═══ Side menu, simplified ══════════════════════════════════════════════
+   Seven everyday places, one "add data" button, and two folded groups. */
+.qi-nav-brand { font-family: 'Fraunces', Georgia, serif; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; color: var(--text-primary); }
+.qi-nav-icon-btn { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--text-tertiary); flex-shrink: 0; transition: background-color .12s, color .12s; }
+.qi-nav-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.qi-nav-icon-btn.is-danger:hover { color: var(--color-danger); }
+.qi-nav-add {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  margin: 0 0 14px; padding: 9px 12px; border-radius: 12px;
+  border: 1px dashed var(--border-hover); background: var(--bg-surface);
+  color: var(--text-primary); font-size: 13.5px; font-weight: 600;
+  transition: border-color .12s, background-color .12s, color .12s;
+}
+.qi-nav-add svg { color: var(--color-primary); }
+.qi-nav-add:hover, .qi-nav-add.is-active { border-style: solid; border-color: var(--color-primary); color: var(--color-primary); }
+:root:is(.light, .dark) .qi-nav .qi-nav-item { padding-top: 7px; padding-bottom: 7px; }
+:root:is(.light, .dark) .qi-nav .qi-nav-icon { background: transparent !important; box-shadow: none !important; width: 22px; height: 22px; }
+:root:is(.light, .dark) .qi-nav .qi-nav-item[aria-current="page"] .qi-nav-icon { color: var(--color-primary) !important; }
+.qi-nav .qi-nav-sub { padding-left: 30px; font-size: 12.5px; }
+.qi-nav .qi-nav-sub .qi-nav-icon { width: 18px !important; height: 18px !important; }
+.qi-nav-groups { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--border-default); }
+.qi-nav-group-toggle {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 12px; border-radius: 10px;
+  color: var(--text-secondary); font-size: 13px; font-weight: 500; text-align: left;
+}
+.qi-nav-group-toggle:hover { background: var(--bg-hover); color: var(--text-primary); }
+.qi-nav-group-icon { display: grid; place-items: center; width: 22px; color: var(--text-tertiary); }
+.qi-nav-group-count { margin-left: auto; font-size: 11px; color: var(--text-tertiary); }
+.qi-nav-group-chevron { color: var(--text-tertiary); transition: transform .15s ease; }
+.qi-nav-group-chevron.is-open { transform: rotate(90deg); }
+.qi-nav-me { display: flex; align-items: center; gap: 10px; padding: 10px 8px 6px; border-top: 1px solid var(--border-default); }
+.qi-nav-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.qi-nav-me-name { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+.qi-nav-me-role { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-tertiary); }
+.qi-nav-legal { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 2px auto 0; padding: 3px 8px; border-radius: 6px; font-size: 11px; color: var(--text-tertiary); }
+.qi-nav-legal:hover { color: var(--text-primary); background: var(--bg-hover); }
+.qi-nav nav > div > span.relative.inline-flex,
+.qi-nav .qi-nav-group span.relative.inline-flex { display: flex; width: 100%; }
+html.light .qi-nav .qi-nav-active-pill { background: #fbe4d9; }
+
+/* ═══ Full screen: a chart opened to look at it properly ═══ */
+.qi-focus-backdrop { position: fixed; inset: 0; z-index: 9990; display: flex; padding: clamp(10px, 2.2vw, 28px); background: rgba(31, 26, 20, 0.45); backdrop-filter: blur(3px); animation: qi-focus-in .14s ease-out; }
+.qi-focus { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; border-radius: 16px; border: 1px solid var(--border-default); background: var(--bg-surface); box-shadow: 0 30px 80px -20px rgba(31, 26, 20, 0.45); overflow: hidden; }
+.qi-focus-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 18px 12px; border-bottom: 1px solid var(--border-default); }
+.qi-focus-titles { min-width: 0; }
+.qi-focus-title { display: flex; align-items: baseline; gap: 10px; margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 500; font-size: 22px; letter-spacing: -0.012em; color: var(--text-primary); }
+.qi-focus-badge { font-family: Inter, system-ui, sans-serif; font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); }
+.qi-focus-sub { margin: 3px 0 0; font-size: 13px; color: var(--text-secondary); }
+.qi-focus-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.qi-focus-steps { display: flex; align-items: center; gap: 4px; }
+.qi-focus-position { min-width: 52px; text-align: center; font-size: 12px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.qi-focus-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border-default); background: var(--bg-surface); color: var(--text-secondary); }
+.qi-focus-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.qi-focus-btn:disabled { opacity: .35; }
+.qi-focus-btn:focus-visible, .qi-focus-switch button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.qi-focus-switch { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--bg-hover); }
+.qi-focus-switch button { padding: 5px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.qi-focus-switch button[aria-pressed="true"] { background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+.qi-focus-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-secondary); }
+.qi-focus-check input { accent-color: var(--color-primary); }
+.qi-focus-body { flex: 1; min-height: 0; padding: 14px 18px 18px; overflow: auto; }
+.qi-focus-chart { height: 100%; min-height: 360px; }
+.qi-focus-table-wrap { max-height: 100%; overflow: auto; border: 1px solid var(--border-default); border-radius: 12px; }
+.qi-focus-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.qi-focus-table th { position: sticky; top: 0; padding: 9px 12px; text-align: left; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-tertiary); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
+.qi-focus-table td { padding: 8px 12px; border-bottom: 1px solid var(--border-default); color: var(--text-primary); }
+.qi-focus-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.qi-focus-table tbody tr:hover td { background: var(--bg-hover); }
+/* The builder's chart card, full screen with all its controls */
+.qi-focus-card > .qi-visual { border-radius: 0; }
+.qi-viz-icon { width: 32px; padding: 0; justify-content: center; }
+@keyframes qi-focus-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Grid panels: Studio cards with an expand button */
+.qi-facet-card { border-radius: 14px; border: 1px solid var(--border-default); background: var(--bg-surface); box-shadow: var(--shadow-sm); transition: box-shadow .15s, border-color .15s; }
+.qi-facet-card:hover { border-color: var(--border-hover); box-shadow: var(--shadow-md); }
+.qi-facet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--border-default); }
+.qi-facet-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-family: 'Fraunces', Georgia, serif; font-size: 15px; font-weight: 500; color: var(--text-primary); }
+.qi-facet-name:hover { color: var(--color-primary); }
+.qi-facet-total { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.qi-facet-expand { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--text-tertiary); flex-shrink: 0; }
+.qi-facet-expand:hover, .qi-facet-expand:focus-visible { background: var(--bg-hover); color: var(--text-primary); }
