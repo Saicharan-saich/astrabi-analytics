@@ -106,6 +106,10 @@ export function rowsForLog(log: ETLLog | undefined, rows: Row[]): ItemRows | Ite
             };
         }
     }
+    // Rows a step only flagged (and kept) are examples, not removed rows.
+    if (log.removedRowSamples?.length && log.status !== 'applied') {
+        return { mode: 'rows', rows: log.removedRowSamples, total: Math.max(log.affectedRows || 0, log.removedRowSamples.length), highlight, source: 'examples' };
+    }
     if (log.removedRowSamples?.length) {
         const removed = log.rowsBefore !== undefined && log.rowsAfter !== undefined ? log.rowsBefore - log.rowsAfter : (log.affectedRows || 0);
         return { mode: 'rows', rows: log.removedRowSamples, total: Math.max(removed, log.removedRowSamples.length), highlight, source: 'removed' };

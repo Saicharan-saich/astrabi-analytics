@@ -76,7 +76,7 @@ export function WeeklyBriefingCard({ dataset, onAsk }: Props) {
                 </button>
             )}
             <p className="qi-brief-foot">
-                Compared with the average of the {briefing.grain}s before. Worked out in your browser from your cleaned data{briefing.dataUntil ? ` (up to ${new Date(`${briefing.dataUntil}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })})` : ''}; nothing was sent anywhere.
+                Compared with the average {briefing.grain} before it. Worked out in your browser; nothing was sent anywhere.
             </p>
         </section>
     );

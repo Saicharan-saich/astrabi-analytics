@@ -6609,3 +6609,61 @@ html.light .qi-nav .qi-nav-active-pill { background: #fbe4d9; }
 .qi-facet-total { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .qi-facet-expand { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--text-tertiary); flex-shrink: 0; }
 .qi-facet-expand:hover, .qi-facet-expand:focus-visible { background: var(--bg-hover); color: var(--text-primary); }
+
+/* ═══ Dataset Workspace, simplified ══════════════════════════════════════
+   Short lines, choices side by side, reasons folded away until asked for. */
+:root:is(.light, .dark) .qi-chk-head { padding: 18px 20px; }
+:root:is(.light, .dark) .qi-chk-head h3,
+:root:is(.light, .dark) .qi-chk-group-title { font-family: 'Fraunces', Georgia, Cambria, serif; font-weight: 500; letter-spacing: -0.01em; }
+:root:is(.light, .dark) .qi-chk-head h3 { font-size: 20px; }
+:root:is(.light, .dark) .qi-chk-group-title { font-size: 17px; }
+:root:is(.light, .dark) .qi-chk-group { gap: 10px; }
+:root:is(.light, .dark) .qi-chk-group-sub { margin: -6px 0 2px; font-size: 13px; }
+.qi-chk-tally li { padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); }
+.qi-chk-tally li.is-attention { background: color-mix(in srgb, #d97706 12%, transparent); }
+
+/* Choices: side by side cards */
+:root:is(.light, .dark) .qi-chk-choices { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+:root:is(.light, .dark) .qi-chk-choices legend { float: left; width: 100%; margin-bottom: 6px; font-size: 11.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--text-tertiary); }
+:root:is(.light, .dark) .qi-chk-choices label { height: 100%; padding: 10px 12px; border-radius: 12px; transition: border-color .12s, background-color .12s; }
+:root:is(.light, .dark) .qi-chk-choices label.is-picked { box-shadow: 0 0 0 1px var(--color-primary) inset; }
+:root:is(.light, .dark) .qi-chk-choices label:focus-within { outline: 2px solid color-mix(in srgb, var(--color-primary) 45%, transparent); outline-offset: 1px; }
+:root:is(.light, .dark) .qi-chk-choices em { font-size: 12px; color: var(--text-tertiary); }
+:root:is(.light, .dark) .qi-chk-result { font-size: 13px; }
+
+/* Under each item: why (folded) and the rows */
+.qi-chk-foot { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 14px; }
+.qi-chk-foot > .qi-chk-because { flex: 1 1 280px; }
+.qi-chk-foot > .qi-chk-view { margin-left: auto; }
+.qi-chk-whybox { flex: 1 1 280px; min-width: 0; font-size: 12.5px; }
+.qi-chk-whybox > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; padding: 4px 0; font-weight: 600; color: var(--text-tertiary); }
+.qi-chk-whybox > summary::-webkit-details-marker { display: none; }
+.qi-chk-whybox > summary:hover { color: var(--text-primary); }
+.qi-chk-whybox[open] > summary { color: var(--text-primary); }
+.qi-chk-whybox > .qi-chk-reasons { margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--bg-hover); }
+:root:is(.light, .dark) .qi-chk-reasons > div { grid-template-columns: 84px 1fr; }
+.qi-chk-because b { font-weight: 650; color: var(--text-secondary); }
+
+/* Totals that changed: a small table instead of a paragraph */
+.qi-totals-changed { padding: 14px 16px; }
+.qi-totals-table { width: 100%; max-width: 560px; margin-top: 10px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.qi-totals-table th, .qi-totals-table td { padding: 6px 10px; text-align: right; border-bottom: 1px solid color-mix(in srgb, #d97706 18%, var(--border-default)); }
+.qi-totals-table thead th { font-size: 11.5px; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; color: var(--text-tertiary); }
+.qi-totals-table :is(thead th:first-child, tbody th) { text-align: left; padding-left: 0; }
+.qi-totals-table tbody th { font-weight: 600; color: var(--text-primary); }
+.qi-totals-table td { color: var(--text-secondary); }
+.qi-totals-table td.is-change { font-weight: 650; color: #b45309; }
+:root.dark .qi-totals-table td.is-change { color: #fbc66b; }
+.qi-totals-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+:root:is(.light, .dark) .qi-ws-facts > div > dd:first-of-type { font-family: 'Fraunces', Georgia, Cambria, serif; font-weight: 500; letter-spacing: -0.015em; font-variant-numeric: lining-nums tabular-nums; }
+:root:is(.light, .dark) .qi-setup.is-save .qi-setup-head { padding: 14px 16px; }
+:root:is(.light, .dark) .qi-setup.is-save .qi-setup-head h3 { font-family: 'Fraunces', Georgia, Cambria, serif; font-weight: 500; font-size: 16px; }
+:root:is(.light, .dark) .qi-setup.is-save .qi-setup-input { flex: 1 1 260px; max-width: 420px; }
+:root:is(.light, .dark) .qi-chk-choices legend { float: none; grid-column: 1 / -1; }
+/* Column kinds in the Studio palette */
+:root:is(.light, .dark) .qi-role.is-METRIC::before { background: #6b8e4e; }
+:root:is(.light, .dark) .qi-role.is-DIMENSION::before { background: #2f5d8a; }
+:root:is(.light, .dark) .qi-role.is-DATE::before { background: #c9962b; }
+:root:is(.light, .dark) .qi-role.is-ID::before { background: #8a7d69; }
+:root.dark:is(.dark) .qi-role.is-DIMENSION::before { background: #7e9bb5; }
+:root:is(.light, .dark) .qi-rules-head h3 { font-family: 'Fraunces', Georgia, Cambria, serif; font-weight: 500; font-size: 16px; }

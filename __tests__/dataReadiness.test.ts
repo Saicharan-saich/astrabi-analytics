@@ -60,14 +60,14 @@ describe('blank cells', () => {
     it('offers the right choices with the numbers each gives', () => {
         const profile: BlankProfile = { column: 'csat_score', kind: 'number', blanks: 2, rows: 10, filled: 8, sum: 32, median: 4, zeros: 0, choice: 'leave' };
         const card = blankCard(profile);
-        expect(card.headline).toBe("2 of 10 rows have no 'csat score' (20%)");
+        expect(card.headline).toBe('Csat score is empty in 2 of 10 rows (20%)');
         const by = Object.fromEntries(card.options.map(o => [o.choice, o]));
         expect(by.leave.result).toBe('Total 32 · average 4');
         expect(by.zero.result).toBe('Total 32 · average 3.20');
         expect(by.typical.result).toBe('Total 40 · average 4');
         expect(by.remove.result).toBe('8 rows left');
         expect(by.leave.recommended).toBe(true);
-        expect(by.typical.effect).toMatch(/never recorded/);
+        expect(by.typical.effect).toMatch(/guessed values/);
     });
 
     it('recommends counting as 0 only for optional amounts that never record a 0', () => {
@@ -89,7 +89,7 @@ describe('blank cells', () => {
 
     it('undoing one column keeps the other columns\' choices', () => {
         const next = buildReviewOptions({ blankDecisions: { discount: 'zero', region: 'remove' } }, {
-            a: { kind: 'undo', revert: { option: 'blankDecisions', value: { region: 'remove' }, label: 'Leave them blank' } },
+            a: { kind: 'undo', revert: { option: 'blankDecisions', value: { region: 'remove' }, label: 'Leave blank' } },
         });
         expect(next.blankDecisions).toEqual({ region: 'remove' });
     });
@@ -118,15 +118,31 @@ describe('is your data ready?', () => {
         expect(dup.title).toBe('Removed 3 duplicate rows');
         expect(dup.why).toBeTruthy();
         expect(dup.without).toBeTruthy();
-        expect(dup.impact).toBe('Without it, revenue £4,210 would be counted a second time.');
+        expect(dup.impact).toBe('Without it, revenue £4,210 would be counted twice.');
         expect(dup.revert?.label).toBe('Keep the copies');
 
         expect(ready.needsYou).toHaveLength(1);
         expect(ready.needsYou[0].choices?.map(c => c.id)).toEqual(['keep', 'remove', 'cap']);
-        expect(ready.goodToKnow.map(i => i.title)).toEqual(["'region' is mostly empty"]);
+        expect(ready.goodToKnow.map(i => i.title)).toEqual(['Region is mostly empty']);
         expect(ready.quiet).toBe(2);
         expect(ready.rowsUploaded).toBe(13);
         expect(ready.rowsAnalysed).toBe(10);
+    });
+
+    it('shows changed totals as a small table with the reason, not a paragraph', () => {
+        const logs = [
+            log('Totals Check', 'info', {
+                details: 'Revenue: 120 in your file, 100 now (−20). Why: removed rows (totals, headings, copies) −20.',
+                totalsCheck: [
+                    { column: 'revenue', uploaded: 120, tidied: 100, cleaned: 100, blanked: 0, changed: 0 },
+                    { column: 'order_id', uploaded: 10, tidied: 10, cleaned: 10, blanked: 0, changed: 0 },
+                ],
+            }),
+        ];
+        const ready = buildReadiness({ etlLogs: logs, columns });
+        expect(ready.totals?.ok).toBe(false);
+        expect(ready.totals?.rows).toEqual([{ column: 'Revenue', file: '£120', now: '£100', change: '−£20' }]);
+        expect(ready.totals?.reasons).toEqual(['repeated headings, total rows or copies were removed']);
     });
 
     it('has a real explanation for every step the cleaning can report', () => {

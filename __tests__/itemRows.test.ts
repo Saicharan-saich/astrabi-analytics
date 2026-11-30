@@ -40,11 +40,14 @@ describe('view rows for a checklist item', () => {
     });
 
     it('lists removed rows, examples and changes, saying when only some were kept', () => {
-        const removed = rowsForLog({ ...base, removedRowSamples: [{ a: 1 }, { a: 2 }], rowsBefore: 250, rowsAfter: 10 }, [])!;
+        const removed = rowsForLog({ ...base, status: 'applied', removedRowSamples: [{ a: 1 }, { a: 2 }], rowsBefore: 250, rowsAfter: 10 }, [])!;
         expect(removed).toMatchObject({ mode: 'rows', source: 'removed', total: 240 });
         expect(viewLabel(removed)).toBe('View 2 of 240 removed rows');
-        const all = rowsForLog({ ...base, removedRowSamples: [{ a: 1 }], rowsBefore: 11, rowsAfter: 10 }, [])!;
+        const all = rowsForLog({ ...base, status: 'applied', removedRowSamples: [{ a: 1 }], rowsBefore: 11, rowsAfter: 10 }, [])!;
         expect(viewLabel(all)).toBe('View the removed row');
+        // Flagged and kept (e.g. rows that only look like totals): not "removed".
+        const kept = rowsForLog({ ...base, removedRowSamples: [{ a: 1 }, { a: 2 }], affectedRows: 9 }, [])!;
+        expect(viewLabel(kept)).toBe('View 2 of 9 rows');
         const examples = rowsForLog({ ...base, sampleRows: [{ a: 1 }], affectedRows: 1 }, [])!;
         expect(viewLabel(examples)).toBe('View the row');
         const changes = rowsForLog({ ...base, transformSamples: [{ column: 'a', before: 'x', after: 'y' }], affectedRows: 40 }, [])!;

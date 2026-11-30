@@ -188,8 +188,8 @@ export const DataExplorerView: React.FC<DataExplorerViewProps> = ({ dataset }) =
                     )}
                 </div>
 
-                <button type="button" onClick={handleExportCSV} className="qi-ws-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold">
-                    <Download className="w-4 h-4" /> Export {viewMode === 'raw' ? 'as uploaded' : 'cleaned'}
+                <button type="button" onClick={handleExportCSV} title="Download the rows shown here, with your search and filter, as CSV" className="qi-ws-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold">
+                    <Download className="w-4 h-4" /> Download these rows
                 </button>
 
                 <span className="qi-ws-muted text-[12px] tabular-nums ml-auto">{filteredRows.length.toLocaleString()} of {activeRows.length.toLocaleString()} rows</span>

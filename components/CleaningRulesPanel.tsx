@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Loader2, Plus, Ruler, Trash2 } from 'lucide-react';
 import { ColumnType, type CleaningRule, type Dataset, type EtlOptions } from '../types';
 import { describeRule } from '../services/etlQualityChecks';
+import { columnWords } from '../utils/columnWords';
 
 type Test = CleaningRule['test'];
 
@@ -76,7 +77,7 @@ export const CleaningRulesPanel: React.FC<{
             <div className="qi-rules-head">
                 <div className="min-w-0">
                     <h3><Ruler className="h-4 w-4" aria-hidden /> Your rules</h3>
-                    <p>Found a problem the checks missed? Write it down once as a rule, and it is checked every time this data is cleaned.</p>
+                    <p>Spotted a problem the checks missed? Add a rule and it is checked every time.</p>
                 </div>
                 {!open && (
                     <button type="button" className="qi-rules-add" onClick={() => setOpen(true)} disabled={busy}>
@@ -110,7 +111,7 @@ export const CleaningRulesPanel: React.FC<{
                             setTest(TESTS.find(t => t.for.includes(kind))?.test || 'not_blank');
                             setValue('');
                         }}>
-                            {columns.map(c => <option key={c.name} value={c.name}>{c.name.replace(/_/g, ' ')}</option>)}
+                            {columns.map(c => <option key={c.name} value={c.name}>{columnWords(c.name)}</option>)}
                         </select>
                     </label>
                     <label>

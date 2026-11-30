@@ -2406,7 +2406,7 @@ export function runETLPipeline(
         if (lines.length) {
             allLogs.push(log('Totals Check', 5, matches ? 'applied' : 'info', lines.join(' '), {
                 affectedColumns: (matches ? check.measures : check.differences).map(m => m.column),
-                totalsCheck: check.measures.map(m => ({ column: m.column, uploaded: m.uploaded, cleaned: m.cleaned, blanked: m.blanked.cells, changed: m.changed.cells })),
+                totalsCheck: check.measures.map(m => ({ column: m.column, uploaded: m.uploaded, tidied: m.beforeValues, cleaned: m.cleaned, blanked: m.blanked.cells, changed: m.changed.cells })),
             }));
         }
     }

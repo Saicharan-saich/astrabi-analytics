@@ -122,7 +122,7 @@ export function applyBlankDecisions(rows: Row[], profiles: BlankProfile[], decis
         if (!choice || choice === 'leave' || !choicesFor(profile.kind).includes(choice)) continue;
         const rest = { ...(decisions || {}) };
         delete rest[profile.column];
-        const revert = { option: 'blankDecisions' as const, value: Object.keys(rest).length ? rest : null, label: profile.kind === 'category' ? `Show them as "${profile.fillWord || 'Unknown'}"` : 'Leave them blank' };
+        const revert = { option: 'blankDecisions' as const, value: Object.keys(rest).length ? rest : null, label: profile.kind === 'category' ? `Show as "${profile.fillWord || 'Unknown'}"` : 'Leave blank' };
         const base = { stepNumber: 5, timestamp: Date.now(), affectedColumns: [profile.column], revert };
         if (choice === 'remove') {
             const before = out.length;

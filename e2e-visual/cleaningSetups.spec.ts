@@ -58,9 +58,9 @@ for (const theme of ['light', 'dark'] as const) {
         let ready = await upload(page, 'acme_sales_jan.csv', salesCsv(1), theme);
         await ready.getByRole('button', { name: 'Close' }).click();
         await openCleaning(page);
-        await page.getByRole('radio', { name: /Count a blank as 0/ }).first().check();
+        await page.getByRole('radio', { name: /^Count as 0/ }).first().check();
         await page.getByRole('button', { name: 'Apply changes' }).first().click();
-        await expect(page.locator('.qi-chk').first()).toContainText(/Counted 12 blanks in 'discount' as 0/, { timeout: 30000 });
+        await expect(page.locator('.qi-chk').first()).toContainText(/Counted 12 blanks in Discount as 0/, { timeout: 30000 });
         await page.getByLabel('Name it for the client and the file').fill('Acme · monthly sales');
         await page.getByRole('button', { name: 'Save as a setup' }).click();
         await expect(page.locator('.qi-setup').first()).toContainText("Saved as the setup 'Acme · monthly sales'");
@@ -75,7 +75,7 @@ for (const theme of ['light', 'dark'] as const) {
         await ready.getByRole('button', { name: 'Close' }).click();
         await openCleaning(page);
         await expect(page.locator('.qi-setup').first()).toContainText("Cleaned with your saved setup 'Acme · monthly sales'");
-        await expect(page.locator('.qi-chk').first()).toContainText(/Counted 12 blanks in 'discount' as 0 \(your choice\)/);
+        await expect(page.locator('.qi-chk').first()).toContainText(/Counted 12 blanks in Discount as 0 \(your choice\)/);
         await shoot(page, `88-setup-applied-${theme}`);
 
         // March: the client's export changed. The setup still applies, and the differences are reported.

@@ -111,8 +111,8 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.getByText('Not applied yet')).toHaveCount(0, { timeout: 30000 });
         await page.getByRole('button', { name: 'Checklist', exact: true }).click();
         const checklist = page.locator('.qi-chk').first();
-        await expect(checklist).toContainText("Remove rows where 'customer' contains 'test' (your step)");
-        await checklist.getByRole('button', { name: /Remove rows where 'customer' contains 'test'/ }).click();
+        await expect(checklist).toContainText("Remove rows where Customer contains 'test' (your step)");
+        await checklist.getByRole('button', { name: /Remove rows where Customer contains 'test'/ }).click();
         await expect(checklist).toContainText("The client's QA team places test orders");
         await shoot(page, `94-steps-in-checklist-${theme}`);
 
@@ -211,9 +211,9 @@ for (const theme of ['light', 'dark'] as const) {
         await openSteps(page);
         await page.getByRole('button', { name: 'Checklist', exact: true }).click();
 
-        const unusual = page.locator('.qi-chk-item').filter({ hasText: /unusual values? in 'food_cost'/ }).first();
+        const unusual = page.locator('.qi-chk-item').filter({ hasText: /unusual values? in Food cost/ }).first();
         await unusual.getByRole('button', { name: 'View the 2 rows' }).click();
-        const table = page.getByRole('dialog', { name: /unusual values? in 'food_cost'/ });
+        const table = page.getByRole('dialog', { name: /unusual values? in Food cost/ });
         await expect(table).toContainText('All 2 rows, straight from your cleaned data');
         await expect(table.locator('tbody tr')).toHaveCount(2);
         await expect(table.locator('thead th').nth(1)).toHaveText('food cost');

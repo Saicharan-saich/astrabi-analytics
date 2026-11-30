@@ -118,14 +118,14 @@ export function describeTotals(check: TotalsCheck): { matches: boolean; lines: s
         return { matches: true, lines: [`Every total matches the file: ${shown}${check.measures.length > 4 ? ` and ${check.measures.length - 4} more` : ''}.`] };
     }
     const lines = check.differences.map(m => {
-        const parts: string[] = [];
-        if (m.uploaded !== null && Math.abs(m.uploaded - m.beforeValues) > tolerance(m.uploaded)) {
-            parts.push(`tidying the layout (total rows, repeated headers, copies) changed it by ${signed(m.beforeValues - m.uploaded)}`);
-        }
-        if (m.blanked.cells) parts.push(`${m.blanked.cells} number${m.blanked.cells === 1 ? '' : 's'} adding up to ${formatAmount(m.blanked.amount)} became blank`);
-        if (m.changed.cells) parts.push(`${m.changed.cells} number${m.changed.cells === 1 ? ' was' : 's were'} changed (${signed(m.changed.amount)} in all)`);
         const from = m.uploaded ?? m.beforeValues;
-        return `${label(m.column)}: the file adds up to ${formatSigned(from)}, the cleaned data to ${formatSigned(m.cleaned)} (${signed(m.cleaned - from)})${parts.length ? ` — ${parts.join('; ')}` : ''}.`;
+        const why: string[] = [];
+        if (m.uploaded !== null && Math.abs(m.uploaded - m.beforeValues) > tolerance(m.uploaded)) {
+            why.push(`removed rows (totals, headings, copies) ${signed(m.beforeValues - m.uploaded)}`);
+        }
+        if (m.blanked.cells) why.push(`${m.blanked.cells} unreadable number${m.blanked.cells === 1 ? '' : 's'} left blank (${formatAmount(m.blanked.amount)})`);
+        if (m.changed.cells) why.push(`${m.changed.cells} number${m.changed.cells === 1 ? '' : 's'} corrected (${signed(m.changed.amount)})`);
+        return `${label(m.column)}: ${formatSigned(from)} in your file, ${formatSigned(m.cleaned)} now (${signed(m.cleaned - from)}).${why.length ? ` Why: ${why.join('; ')}.` : ''}`;
     });
     return { matches: false, lines };
 }

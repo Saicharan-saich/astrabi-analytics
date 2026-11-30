@@ -12,6 +12,7 @@
 
 import type { BlankChoice, BlankProfile } from '../types';
 import { decimalsFor } from './numberKind';
+import { columnWords } from './columnWords';
 
 export interface BlankOption {
     choice: BlankChoice;
@@ -53,7 +54,7 @@ export function amount(value: number, currency?: string): string {
 function lostText(profile: BlankProfile, currencyOf: (column: string) => string | undefined): string {
     const lost = (profile.onBlankRows || []).slice(0, 2);
     if (!lost.length) return '';
-    return ` ${lost.map(m => `${label(m.column)} total falls by ${amount(Math.abs(m.amount), currencyOf(m.column))}`).join(', ')}.`;
+    return ` ${lost.map(m => `${columnWords(m.column)} drops by ${amount(Math.abs(m.amount), currencyOf(m.column))}`).join(', ')}.`;
 }
 
 /**
@@ -67,22 +68,21 @@ export function recommendedChoice(profile: BlankProfile): { choice: BlankChoice;
     const name = label(profile.column);
     if (profile.kind === 'number') {
         if (OPTIONAL_AMOUNT.test(name) && (profile.zeros ?? 0) === 0) {
-            return { choice: 'zero', because: `'${name}' never records a 0, so a blank most likely means there was none.` };
+            return { choice: 'zero', because: `${columnWords(profile.column)} never has a 0, so a blank most likely means none.` };
         }
-        return { choice: 'leave', because: 'A blank means the number was not recorded. Leaving it out keeps every total and average to what was actually recorded.' };
+        return { choice: 'leave', because: 'A blank most likely means "not recorded", so totals should use only real values.' };
     }
     if (profile.kind === 'category') {
-        return { choice: 'leave', because: `Rows keep counting in every total, and the blanks stay visible as their own "${profile.fillWord || 'Unknown'}" group.` };
+        return { choice: 'leave', because: 'The rows still count, and the blanks stay easy to spot.' };
     }
-    return { choice: 'leave', because: 'Rows keep counting in every total; only time charts leave them out.' };
+    return { choice: 'leave', because: 'The rows still count in every total.' };
 }
 
 export function blankCard(profile: BlankProfile, currencyOf: (column: string) => string | undefined = () => undefined): BlankCard {
-    const name = label(profile.column);
     const share = profile.rows ? profile.blanks / profile.rows : 0;
     const money = currencyOf(profile.column);
     const rec = recommendedChoice(profile);
-    const headline = `${count(profile.blanks)} of ${count(profile.rows)} rows have no '${name}' (${pct(share)})`;
+    const headline = `${columnWords(profile.column)} is empty in ${count(profile.blanks)} of ${count(profile.rows)} rows (${pct(share)})`;
     const lost = lostText(profile, currencyOf);
     const options: BlankOption[] = [];
 
@@ -93,63 +93,63 @@ export function blankCard(profile: BlankProfile, currencyOf: (column: string) =>
         const med = profile.median ?? 0;
         const result = (total: number, avg: number | null) => `Total ${amount(total, money)} · average ${avg === null ? '—' : amount(avg, money)}`;
         options.push({
-            choice: 'leave', label: 'Leave them blank',
+            choice: 'leave', label: 'Leave blank',
             result: result(sum, n ? sum / n : null),
-            effect: `Totals and averages use the ${count(n)} rows that have a value.`,
+            effect: `Totals and averages use only the ${count(n)} rows with a value.`,
             recommended: rec.choice === 'leave',
         });
         options.push({
-            choice: 'zero', label: 'Count a blank as 0',
+            choice: 'zero', label: 'Count as 0',
             result: result(sum, n + b ? sum / (n + b) : null),
-            effect: n && sum ? `Right when a blank means none. If the number was just not recorded, the average is pulled down from ${amount(sum / n, money)} to ${amount(sum / (n + b), money)}.` : 'Right when a blank means none.',
+            effect: n && sum ? `Right if blank means none. The average drops from ${amount(sum / n, money)} to ${amount(sum / (n + b), money)}.` : 'Right if blank means none.',
             recommended: rec.choice === 'zero',
         });
         options.push({
             choice: 'typical', label: `Fill with the typical value (${amount(med, money)})`,
             result: result(sum + b * med, n + b ? (sum + b * med) / (n + b) : null),
-            effect: `Adds ${count(b)} estimated values: the total grows by ${amount(b * med, money)} that was never recorded, and the numbers look more certain than they are.`,
+            effect: `Adds ${count(b)} guessed values, so the total grows by ${amount(b * med, money)}.`,
             recommended: false,
         });
         options.push({
-            choice: 'remove', label: 'Leave these rows out',
+            choice: 'remove', label: 'Remove these rows',
             result: `${count(profile.rows - b)} rows left`,
-            effect: `The whole row goes from every answer, not just this number.${lost}`,
+            effect: `The whole row leaves every answer.${lost}`,
             recommended: false,
         });
     } else if (profile.kind === 'category') {
         const word = profile.fillWord || 'Unknown';
         options.push({
-            choice: 'leave', label: `Show them as "${word}"`,
+            choice: 'leave', label: `Show as "${word}"`,
             result: `${count(profile.rows)} rows kept`,
-            effect: `Charts by '${name}' get a "${word}" group of ${count(profile.blanks)} rows, and every total still adds up to the file.`,
+            effect: `Charts get a "${word}" group of ${count(profile.blanks)} rows. Totals stay the same.`,
             recommended: rec.choice === 'leave',
         });
         options.push({
-            choice: 'remove', label: 'Leave these rows out',
+            choice: 'remove', label: 'Remove these rows',
             result: `${count(profile.rows - profile.blanks)} rows left`,
-            effect: `The rows go from every answer, not just from charts by '${name}'.${lost}`,
+            effect: `The whole row leaves every answer.${lost}`,
             recommended: false,
         });
     } else if (profile.kind === 'date') {
         options.push({
-            choice: 'leave', label: 'Leave them blank',
+            choice: 'leave', label: 'Leave blank',
             result: `${count(profile.rows)} rows kept`,
-            effect: `They count in every total, but cannot appear on a chart over time.`,
+            effect: 'Still counted in totals, but missing from charts over time.',
             recommended: rec.choice === 'leave',
         });
         options.push({
-            choice: 'remove', label: 'Leave these rows out',
+            choice: 'remove', label: 'Remove these rows',
             result: `${count(profile.rows - profile.blanks)} rows left`,
-            effect: `Totals over time and overall totals then agree, but the rows go from every answer.${lost}`,
+            effect: `Charts over time then match the totals, but the whole row leaves every answer.${lost}`,
             recommended: false,
         });
     }
 
     const why = profile.kind === 'number'
-        ? `A blank is not a number, so it changes totals and averages depending on what it means.`
+        ? 'What a blank means changes the totals and averages.'
         : profile.kind === 'category'
-            ? `Rows with no '${name}' cannot be put in any group, so they need a place.`
-            : `Rows with no '${name}' cannot be placed in time.`;
+            ? 'These rows have no group yet.'
+            : 'These rows have no date.';
     return { column: profile.column, headline, why, because: rec.because, options, current: profile.choice, share };
 }
 

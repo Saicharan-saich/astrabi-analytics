@@ -391,6 +391,37 @@ export const DatasetSummaryView: React.FC<DatasetSummaryViewProps> = ({
                     {view === 'overview' && facts && (
                         <>
                             <ReadySummary dataset={dataset} onOpen={isAdminCleaner ? () => { setCleaningMode('log'); setView('cleaning'); } : undefined} />
+                            <dl className="qi-ws-card qi-ws-facts rounded-xl grid grid-cols-2 md:grid-cols-4">
+                                <div className="px-5 py-4">
+                                    <dt className="qi-ws-muted text-[12px]">Rows</dt>
+                                    <dd className="qi-ws-strong text-[22px] font-semibold tabular-nums">{facts.rows.toLocaleString()}</dd>
+                                    {facts.uploaded !== undefined && facts.uploaded !== facts.rows && (
+                                        <dd className="qi-ws-muted text-[12px]">of {facts.uploaded.toLocaleString()} uploaded</dd>
+                                    )}
+                                </div>
+                                <div className="px-5 py-4">
+                                    <dt className="qi-ws-muted text-[12px]">Columns</dt>
+                                    <dd className="qi-ws-strong text-[22px] font-semibold tabular-nums">{facts.cols}</dd>
+                                    <dd className="qi-ws-muted text-[12px]">{facts.roles}</dd>
+                                </div>
+                                <div className="px-5 py-4">
+                                    <dt className="qi-ws-muted text-[12px]">Filled in</dt>
+                                    <dd className="qi-ws-strong text-[22px] font-semibold tabular-nums">{facts.completeness.toFixed(facts.completeness === 100 ? 0 : 1)}%</dd>
+                                    <dd className="qi-ws-muted text-[12px]">of all cells</dd>
+                                </div>
+                                <div className="px-5 py-4">
+                                    <dt className="qi-ws-muted text-[12px]">Time range</dt>
+                                    {time?.minDate ? (
+                                        <>
+                                            <dd className="qi-ws-strong text-[15px] font-semibold mt-1.5">{formatDay(time.minDate)} – {formatDay(time.maxDate)}</dd>
+                                            {time.defaultAnchorDate && <dd className="qi-ws-muted text-[12px]">“Latest” means {formatDay(time.defaultAnchorDate)}</dd>}
+                                        </>
+                                    ) : (
+                                        <dd className="qi-ws-muted text-[13px] mt-1.5">No date column</dd>
+                                    )}
+                                </div>
+                            </dl>
+
                             <nav className="qi-next" aria-label="What to do next">
                                 <p className="qi-next-label">What would you like to do next?</p>
                                 <div className="qi-next-grid">
@@ -431,36 +462,6 @@ export const DatasetSummaryView: React.FC<DatasetSummaryViewProps> = ({
 
                             <DataKindNote dataset={dataset} />
 
-                            <dl className="qi-ws-card qi-ws-facts rounded-xl grid grid-cols-2 md:grid-cols-4">
-                                <div className="px-5 py-4">
-                                    <dt className="qi-ws-muted text-[12px]">Rows</dt>
-                                    <dd className="qi-ws-strong text-[22px] font-semibold tabular-nums">{facts.rows.toLocaleString()}</dd>
-                                    {facts.uploaded !== undefined && facts.uploaded !== facts.rows && (
-                                        <dd className="qi-ws-muted text-[12px]">of {facts.uploaded.toLocaleString()} uploaded</dd>
-                                    )}
-                                </div>
-                                <div className="px-5 py-4">
-                                    <dt className="qi-ws-muted text-[12px]">Columns</dt>
-                                    <dd className="qi-ws-strong text-[22px] font-semibold tabular-nums">{facts.cols}</dd>
-                                    <dd className="qi-ws-muted text-[12px]">{facts.roles}</dd>
-                                </div>
-                                <div className="px-5 py-4">
-                                    <dt className="qi-ws-muted text-[12px]">Filled in</dt>
-                                    <dd className="qi-ws-strong text-[22px] font-semibold tabular-nums">{facts.completeness.toFixed(facts.completeness === 100 ? 0 : 1)}%</dd>
-                                    <dd className="qi-ws-muted text-[12px]">of all cells</dd>
-                                </div>
-                                <div className="px-5 py-4">
-                                    <dt className="qi-ws-muted text-[12px]">Time range</dt>
-                                    {time?.minDate ? (
-                                        <>
-                                            <dd className="qi-ws-strong text-[15px] font-semibold mt-1.5">{formatDay(time.minDate)} – {formatDay(time.maxDate)}</dd>
-                                            {time.defaultAnchorDate && <dd className="qi-ws-muted text-[12px]">“Latest” means {formatDay(time.defaultAnchorDate)}</dd>}
-                                        </>
-                                    ) : (
-                                        <dd className="qi-ws-muted text-[13px] mt-1.5">No date column</dd>
-                                    )}
-                                </div>
-                            </dl>
 
                             <section className="qi-ws-card rounded-xl overflow-hidden">
                                 <div className="flex items-baseline justify-between px-4 py-3">
@@ -532,13 +533,13 @@ export const DatasetSummaryView: React.FC<DatasetSummaryViewProps> = ({
                                     <button type="button" aria-pressed={cleaningMode === 'fix'} onClick={() => setCleaningMode('fix')} className={`px-3 py-1.5 rounded-md text-[13px] font-semibold ${cleaningMode === 'fix' ? 'is-active' : ''}`}>Your steps</button>
                                 </div>
                                 <p className="qi-ws-muted text-[12.5px]">
-                                    {cleaningMode === 'log' ? 'What was checked and fixed, why, and the decisions only you can make.' : 'Clean it your way, step by step. Steps run again on every new file and are saved in the setup.'}
+                                    {cleaningMode === 'log' ? 'What the cleaning did, and what needs you.' : 'Add your own steps. They run again on every new file.'}
                                 </p>
                             </div>
                             {cleaningMode === 'log' ? (
                                 <>
                                     {!dataset.relationalCatalog && (
-                                        <CleaningSetupCard dataset={dataset} onApplySetup={onApplySetup} onCleanWithoutSetup={onCleanWithoutSetup} onSetupSaved={onSetupSaved} pending={etlRevertPending} />
+                                        <CleaningSetupCard only="status" dataset={dataset} onApplySetup={onApplySetup} onCleanWithoutSetup={onCleanWithoutSetup} onSetupSaved={onSetupSaved} pending={etlRevertPending} />
                                     )}
                                     <DataReadyChecklist
                                         dataset={dataset}
@@ -549,6 +550,9 @@ export const DatasetSummaryView: React.FC<DatasetSummaryViewProps> = ({
                                         onShowEveryCheck={() => setShowSteps(v => !v)}
                                     />
                                     <CleaningRulesPanel dataset={dataset} onApply={onApplyCleaningDecisions} busy={Boolean(etlRevertPending)} />
+                                    {!dataset.relationalCatalog && (
+                                        <CleaningSetupCard only="save" dataset={dataset} onApplySetup={onApplySetup} onCleanWithoutSetup={onCleanWithoutSetup} onSetupSaved={onSetupSaved} pending={etlRevertPending} />
+                                    )}
                                     {showSteps && (
                                         <section aria-label="Every check, step by step" className="space-y-2">
                                             <h3 className="qi-ws-strong text-[14px] font-semibold">Every check, step by step</h3>

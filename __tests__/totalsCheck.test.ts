@@ -59,14 +59,14 @@ describe('totals check after cleaning', () => {
         expect(check.differences[0]).toMatchObject({ uploaded: 1000034, cleaned: 40, blanked: { cells: 1, amount: 999999 }, changed: { cells: 1, amount: 5 } });
         const { matches, lines } = describeTotals(check);
         expect(matches).toBe(false);
-        expect(lines[0]).toBe('A: the file adds up to 1,000,034, the cleaned data to 40 (−999,994) — 1 number adding up to 999,999 became blank; 1 number was changed (+5 in all).');
+        expect(lines[0]).toBe('A: 1,000,034 in your file, 40 now (−999,994). Why: 1 unreadable number left blank (999,999); 1 number corrected (+5).');
     });
 
     it('explains totals changed by tidying the layout (for example a removed total row)', () => {
         const uploaded = [{ Amount: 10 }, { Amount: 20 }, { Amount: 30 }];
         const tidied = [{ amount: 10 }, { amount: 20 }];
         const check = checkTotals(uploaded, tidied, tidied, ['amount'], () => 'Amount');
-        expect(describeTotals(check).lines[0]).toMatch(/^Amount: the file adds up to 60, the cleaned data to 30 \(−30\) — tidying the layout \(total rows, repeated headers, copies\) changed it by −30\./);
+        expect(describeTotals(check).lines[0]).toBe('Amount: 60 in your file, 30 now (−30). Why: removed rows (totals, headings, copies) −30.');
     });
 
     it('works on any measure name, with nothing assumed about the file', () => {

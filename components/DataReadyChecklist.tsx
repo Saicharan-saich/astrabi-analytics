@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, ChevronDown, CircleDashed, Info, Loader2, RefreshCw, Undo2 } from 'lucide-react';
 import type { BlankChoice, Dataset, ETLLog, EtlOptions } from '../types';
-import { buildReadiness, type ReadyItem } from '../utils/dataReadiness';
+import { buildReadiness, type ReadyItem, type TotalsSummary } from '../utils/dataReadiness';
 import { buildReviewOptions, type StepDecision } from '../utils/cleaningReview';
 import { cleanedByOlderVersion } from '../utils/etlChangeSummary';
 import type { BlankCard } from '../utils/blankChoices';
@@ -35,10 +35,55 @@ interface Props {
 function Reasons({ item }: { item: Pick<ReadyItem, 'why' | 'without' | 'impact'> }) {
     return (
         <dl className="qi-chk-reasons">
-            <div><dt>Why it matters</dt><dd>{item.why}</dd></div>
-            {item.without && <div><dt>Without it</dt><dd>{item.without}</dd></div>}
-            {item.impact && <div><dt>In your data</dt><dd>{item.impact}</dd></div>}
+            <div><dt>Why</dt><dd>{item.why}</dd></div>
+            {item.without && <div><dt>If skipped</dt><dd>{item.without}</dd></div>}
+            {item.impact && <div><dt>Your data</dt><dd>{item.impact}</dd></div>}
         </dl>
+    );
+}
+
+/** The reasons, folded away until asked for. */
+function WhyBox({ item }: { item: Pick<ReadyItem, 'why' | 'without' | 'impact'> }) {
+    return (
+        <details className="qi-chk-whybox">
+            <summary><Info className="h-3.5 w-3.5" aria-hidden /> Why does this matter?</summary>
+            <Reasons item={item} />
+        </details>
+    );
+}
+
+const TOTALS_SHOWN = 4;
+
+/** Changed totals as a small table, with the reason in one line. */
+function TotalsChanged({ totals }: { totals: TotalsSummary }) {
+    const [all, setAll] = useState(false);
+    const shown = all ? totals.rows : totals.rows.slice(0, TOTALS_SHOWN);
+    const because = totals.reasons.join(', and ');
+    return (
+        <div className="qi-totals is-warn qi-totals-changed" role="alert">
+            <AlertCircle className="h-4 w-4" aria-hidden />
+            <div className="min-w-0 flex-1">
+                <strong>Totals changed after cleaning</strong>
+                {totals.rows.length ? (
+                    <>
+                        {because && <p>This is expected: {because}.</p>}
+                        <table className="qi-totals-table">
+                            <thead><tr><th scope="col">Column</th><th scope="col">Your file</th><th scope="col">Now</th><th scope="col">Change</th></tr></thead>
+                            <tbody>
+                                {shown.map(row => (
+                                    <tr key={row.column}><th scope="row">{row.column}</th><td>{row.file}</td><td>{row.now}</td><td className="is-change">{row.change}</td></tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {totals.rows.length > TOTALS_SHOWN && (
+                            <button type="button" className="qi-totals-link" onClick={() => setAll(v => !v)}>
+                                {all ? 'Show fewer' : `Show all ${totals.rows.length}`}
+                            </button>
+                        )}
+                    </>
+                ) : <p>{totals.text}</p>}
+            </div>
+        </div>
     );
 }
 
@@ -66,9 +111,8 @@ function DecisionItem({ item, picked, onPick, view, editor }: { item: ReadyItem;
                     <p className="qi-chk-what">{item.what}</p>
                 </div>
             </div>
-            <Reasons item={item} />
             <fieldset className="qi-chk-choices">
-                <legend>What should happen?</legend>
+                <legend>Your choice</legend>
                 {item.choices!.map(choice => (
                     <label key={choice.id} className={picked === choice.id ? 'is-picked' : ''}>
                         <input type="radio" name={`decide-${item.id}`} checked={picked === choice.id} onChange={() => onPick(choice.id)} />
@@ -76,7 +120,10 @@ function DecisionItem({ item, picked, onPick, view, editor }: { item: ReadyItem;
                     </label>
                 ))}
             </fieldset>
-            <ViewRowsButton title={item.title} view={view} editor={editor} />
+            <div className="qi-chk-foot">
+                <WhyBox item={item} />
+                <ViewRowsButton title={item.title} view={view} editor={editor} />
+            </div>
         </li>
     );
 }
@@ -93,7 +140,7 @@ function BlankItem({ card, picked, onPick, view, editor }: { card: BlankCard; pi
                 </div>
             </div>
             <fieldset className="qi-chk-choices">
-                <legend>What does a blank mean here?</legend>
+                <legend>What does an empty cell mean here?</legend>
                 {card.options.map(option => (
                     <label key={option.choice} className={picked === option.choice ? 'is-picked' : ''}>
                         <input type="radio" name={`blank-${card.column}`} checked={picked === option.choice} onChange={() => onPick(option.choice)} />
@@ -105,8 +152,10 @@ function BlankItem({ card, picked, onPick, view, editor }: { card: BlankCard; pi
                     </label>
                 ))}
             </fieldset>
-            {recommended && <p className="qi-chk-because"><Info className="h-3.5 w-3.5" aria-hidden /> {card.because}</p>}
-            <ViewRowsButton title={card.headline} view={view} editor={editor} />
+            <div className="qi-chk-foot">
+                {recommended && <p className="qi-chk-because"><Info className="h-3.5 w-3.5" aria-hidden /> <span><b>Why suggested:</b> {card.because}</span></p>}
+                <ViewRowsButton title={card.headline} view={view} editor={editor} />
+            </div>
         </li>
     );
 }
@@ -203,12 +252,12 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
 
     const toDecide = ready.needsYou.length;
     const verdict = toDecide
-        ? `Nearly ready: ${toDecide} thing${toDecide === 1 ? '' : 's'} need${toDecide === 1 ? 's' : ''} your decision`
+        ? `Nearly ready · ${toDecide} choice${toDecide === 1 ? '' : 's'} to make`
         : 'Ready to use';
     const rowsLine = ready.rowsUploaded !== undefined && ready.rowsAnalysed !== undefined
         ? ready.rowsUploaded === ready.rowsAnalysed
-            ? `All ${ready.rowsAnalysed.toLocaleString('en-GB')} rows are in.`
-            : `${ready.rowsAnalysed.toLocaleString('en-GB')} of ${ready.rowsUploaded.toLocaleString('en-GB')} uploaded rows are in.`
+            ? `All ${ready.rowsAnalysed.toLocaleString('en-GB')} rows kept.`
+            : `${ready.rowsAnalysed.toLocaleString('en-GB')} of ${ready.rowsUploaded.toLocaleString('en-GB')} rows kept.`
         : '';
     const shownBlanks = allBlanks ? ready.blanks : ready.blanks.slice(0, BLANKS_SHOWN);
 
@@ -220,12 +269,12 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
                     <h3>{verdict}</h3>
                     <p>
                         {rowsLine}{' '}
-                        {ready.totals ? (ready.totals.ok ? 'Every total matches your file.' : 'Some totals differ from your file; the reason is below.') : ''}
+                        {ready.totals ? (ready.totals.ok ? 'Every total matches your file.' : 'Some totals changed (see below).') : ''}
                     </p>
                     <ul className="qi-chk-tally" aria-label="Summary">
                         {ready.fixed.length > 0 && <li><CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> {ready.fixed.length} fixed for you</li>}
                         {toDecide > 0 && <li className="is-attention"><AlertCircle className="h-3.5 w-3.5" aria-hidden /> {toDecide} to decide</li>}
-                        {ready.blanks.length > 0 && <li><CircleDashed className="h-3.5 w-3.5" aria-hidden /> {ready.blanks.length} column{ready.blanks.length === 1 ? '' : 's'} with blanks</li>}
+                        {ready.blanks.length > 0 && <li><CircleDashed className="h-3.5 w-3.5" aria-hidden /> {ready.blanks.length} with empty cells</li>}
                     </ul>
                 </div>
             </header>
@@ -233,9 +282,9 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
             {older.stale && (
                 <div className="qi-chk-older" role="status">
                     <p>
-                        <strong>This data was cleaned by an earlier version of QuickInsight.</strong>{' '}
-                        {older.blankKeyDuplicates > 0 ? `That version removed ${older.blankKeyDuplicates} rows as duplicates only because their ID was blank. ` : ''}
-                        {onReclean ? 'Clean it again with the current checks: your original upload is kept, and every change gets an undo.' : 'Upload the file again to clean it with the current checks.'}
+                        <strong>Cleaned by an older version.</strong>{' '}
+                        {older.blankKeyDuplicates > 0 ? `It removed ${older.blankKeyDuplicates} rows as copies only because their ID was blank. ` : ''}
+                        {onReclean ? 'Clean it again with the latest checks. Your original file is kept.' : 'Upload the file again to use the latest checks.'}
                     </p>
                     {onReclean && (
                         <button type="button" className="qi-chk-undo" onClick={onReclean} disabled={busy}>
@@ -246,17 +295,12 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
                 </div>
             )}
 
-            {ready.totals && !ready.totals.ok && (
-                <div className="qi-totals is-warn" role="alert">
-                    <AlertCircle className="h-4 w-4" aria-hidden />
-                    <div><strong>Some totals differ from your file</strong><p>{ready.totals.text}</p></div>
-                </div>
-            )}
+            {ready.totals && !ready.totals.ok && <TotalsChanged totals={ready.totals} />}
 
             {toDecide > 0 && (
                 <div className="qi-chk-group">
                     <h3 className="qi-chk-group-title">Needs your decision</h3>
-                    <p className="qi-chk-group-sub">Only you know your data well enough to decide these. Nothing changes until you apply.</p>
+                    <p className="qi-chk-group-sub">Pick what fits your data. Nothing changes until you press Apply.</p>
                     <ul className="qi-chk-list">
                         {ready.needsYou.map(item => (
                             <DecisionItem
@@ -278,8 +322,8 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
 
             {ready.blanks.length > 0 && (
                 <div className="qi-chk-group">
-                    <h3 className="qi-chk-group-title">Blank cells</h3>
-                    <p className="qi-chk-group-sub">A blank can mean "none", "not recorded" or "does not apply". Each choice shows the numbers you would get.</p>
+                    <h3 className="qi-chk-group-title">Empty cells</h3>
+                    <p className="qi-chk-group-sub">Each choice shows the numbers you would get.</p>
                     <ul className="qi-chk-list">
                         {shownBlanks.map(card => (
                             <BlankItem key={card.column} card={card} editor={editor} view={blankRows(card.column, dataset.rows)} picked={blankPicks[card.column] || card.current} onPick={choice => setBlankPicks(prev => ({ ...prev, [card.column]: choice }))} />
@@ -288,7 +332,7 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
                     {ready.blanks.length > BLANKS_SHOWN && (
                         <button type="button" className="qi-chk-more" onClick={() => setAllBlanks(v => !v)}>
                             <ChevronDown className={`h-3.5 w-3.5 ${allBlanks ? 'rotate-180' : ''}`} aria-hidden />
-                            {allBlanks ? 'Show fewer' : `Show ${ready.blanks.length - BLANKS_SHOWN} more column${ready.blanks.length - BLANKS_SHOWN === 1 ? '' : 's'} with blanks`}
+                            {allBlanks ? 'Show fewer' : `Show ${ready.blanks.length - BLANKS_SHOWN} more`}
                         </button>
                     )}
                 </div>
@@ -297,7 +341,7 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
             {ready.fixed.length > 0 && (
                 <div className="qi-chk-group">
                     <h3 className="qi-chk-group-title">Fixed for you</h3>
-                    <p className="qi-chk-group-sub">Open any item to see why it was done and what would go wrong without it.</p>
+                    <p className="qi-chk-group-sub">Open one to see why. You can undo these.</p>
                     <ul className="qi-chk-rows">
                         {ready.fixed.map(item => <DoneItem key={item.id} item={item} view={viewOf(item)} onRevert={onRevert} busy={busy} pending={pending === item.revert?.option} />)}
                     </ul>
@@ -307,7 +351,7 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
             {ready.goodToKnow.length > 0 && (
                 <div className="qi-chk-group">
                     <h3 className="qi-chk-group-title">Good to know</h3>
-                    <p className="qi-chk-group-sub">Noticed and left as they are.</p>
+                    <p className="qi-chk-group-sub">Noticed, but left unchanged.</p>
                     <ul className="qi-chk-rows">
                         {ready.goodToKnow.map(item => <DoneItem key={item.id} item={item} view={viewOf(item)} onRevert={onRevert} busy={busy} pending={pending === item.revert?.option} />)}
                     </ul>
@@ -315,8 +359,8 @@ export const DataReadyChecklist: React.FC<Props> = ({ dataset, onApply, onRevert
             )}
 
             <p className="qi-chk-quiet">
-                {ready.quiet > 0 ? `${ready.quiet} other check${ready.quiet === 1 ? '' : 's'} found nothing to fix.` : ''}
-                {onShowEveryCheck && <button type="button" className="qi-ws-link font-semibold" onClick={onShowEveryCheck}>See every check, step by step</button>}
+                {ready.quiet > 0 ? `${ready.quiet} other check${ready.quiet === 1 ? '' : 's'} found nothing.` : ''}
+                {onShowEveryCheck && <button type="button" className="qi-ws-link font-semibold" onClick={onShowEveryCheck}>See every check</button>}
             </p>
 
             {changes.length > 0 && (
@@ -347,16 +391,16 @@ export const ReadySummary: React.FC<{ dataset: Dataset; onOpen?: () => void }> =
     const totalsOk = ready.totals?.ok !== false;
     const attention = toDecide > 0 || !totalsOk || older.stale;
     const parts = [
-        ready.fixed.length ? `${ready.fixed.length} thing${ready.fixed.length === 1 ? '' : 's'} fixed for you` : '',
-        toDecide ? `${toDecide} need${toDecide === 1 ? 's' : ''} your decision` : '',
-        ready.blanks.length ? `${ready.blanks.length} column${ready.blanks.length === 1 ? ' has' : 's have'} blanks` : '',
+        ready.fixed.length ? `${ready.fixed.length} fixed for you` : '',
+        toDecide ? `${toDecide} choice${toDecide === 1 ? '' : 's'} to make` : '',
+        ready.blanks.length ? `${ready.blanks.length} column${ready.blanks.length === 1 ? '' : 's'} with empty cells` : '',
     ].filter(Boolean);
     return (
         <div className={`qi-totals ${attention ? 'is-warn' : 'is-ok'}`} role="status">
             {attention ? <AlertCircle className="h-4 w-4" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
             <div>
                 <strong>{toDecide || older.stale ? 'Nearly ready' : 'Your data is ready'}{totalsOk && ready.totals ? ' · every total matches your file' : ''}</strong>
-                <p>{parts.join(' · ')}{!totalsOk ? ' · some totals differ from your file' : ''}{older.stale ? ' · cleaned by an earlier version of QuickInsight, worth cleaning again' : ''}</p>
+                <p>{parts.join(' · ')}{!totalsOk ? ' · some totals changed' : ''}{older.stale ? ' · cleaned by an older version' : ''}</p>
                 {onOpen && <button type="button" className="qi-totals-link" onClick={onOpen}>{attention ? 'Review and decide' : 'See what was checked'}</button>}
             </div>
         </div>

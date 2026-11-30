@@ -23,6 +23,12 @@ interface Props {
     onCleanWithoutSetup?: () => void;
     onSetupSaved?: (applied: AppliedSetup) => void;
     pending?: string | null;
+    /**
+     * 'status': only which setup cleaned this data, or one that fits it.
+     * 'save': only the offer to save a setup (shown after the checklist).
+     * Leave out for both.
+     */
+    only?: 'status' | 'save';
 }
 
 const fileStem = (name: string) => name.replace(/\.(csv|xlsx?|json|parquet)$/i, '').replace(/[_-]+/g, ' ').trim();
@@ -135,7 +141,7 @@ function SetupList({ setups, current }: { setups: CleaningSetup[]; current?: str
     );
 }
 
-export const CleaningSetupCard: React.FC<Props> = ({ dataset, onApplySetup, onCleanWithoutSetup, onSetupSaved, pending = null }) => {
+export const CleaningSetupCard: React.FC<Props> = ({ dataset, onApplySetup, onCleanWithoutSetup, onSetupSaved, pending = null, only }) => {
     const setups = useSetupStore(state => state.setups);
     const saveSetup = useSetupStore(state => state.saveSetup);
     const [name, setName] = useState(() => fileStem(dataset.name));
@@ -155,8 +161,12 @@ export const CleaningSetupCard: React.FC<Props> = ({ dataset, onApplySetup, onCl
         onSetupSaved?.({ id: next.id, name: next.name, match: 'exact', appliedAt: Date.now(), changes: [], savedHere: existing ? Boolean(applied?.savedHere) : true });
     };
 
+    const isStatus = Boolean(applied || (suggestion && onApplySetup));
+    if (only === 'status' && !isStatus) return null;
+    if (only === 'save' && isStatus) return null;
+
     return (
-        <section className="qi-setup" aria-label="Saved cleaning setup">
+        <section className={`qi-setup ${isStatus ? '' : 'is-save'}`} aria-label="Saved cleaning setup">
             {applied ? (
                 <div className={`qi-setup-head ${serious.length ? 'is-attention' : 'is-ok'}`}>
                     {serious.length ? <AlertCircle className="h-5 w-5" aria-hidden /> : <Puzzle className="h-5 w-5" aria-hidden />}
@@ -210,21 +220,20 @@ export const CleaningSetupCard: React.FC<Props> = ({ dataset, onApplySetup, onCl
                 <div className="qi-setup-head">
                     <Puzzle className="h-5 w-5" aria-hidden />
                     <div className="min-w-0 flex-1">
-                        <h3>Will this file come again?</h3>
-                        <p>Save these cleaning steps as a setup. Every later file with the same columns is then cleaned exactly the same way, automatically, so this month's numbers match last month's.</p>
+                        <h3>Get this file every month?</h3>
+                        <p>Save these choices. The next file with the same columns is cleaned the same way, automatically.</p>
                         <form className="qi-setup-save" onSubmit={event => { event.preventDefault(); if (name.trim()) save(); }}>
-                            <label htmlFor="qi-setup-name" className="qi-setup-meta">Name it for the client and the file</label>
+                            <label htmlFor="qi-setup-name" className="sr-only">Name it for the client and the file</label>
                             <div className="flex flex-wrap gap-2">
-                                <input id="qi-setup-name" className="qi-setup-input" value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Acme · monthly sales export" />
+                                <input id="qi-setup-name" className="qi-setup-input" value={name} onChange={event => setName(event.target.value)} placeholder="Name, e.g. Acme · monthly sales" title="Your steps, checks, empty-cell choices, decisions, undone steps and column kinds are saved. Never your rows." />
                                 <button type="submit" className="qi-review-apply" disabled={!name.trim() || busy}><CheckCircle2 className="h-4 w-4" aria-hidden /> Save as a setup</button>
                             </div>
                         </form>
-                        <p className="qi-setup-meta">Saved: your steps, checks, blank-cell decisions, review decisions, undone steps and column kinds.</p>
                     </div>
                 </div>
             )}
             <button type="button" className="qi-chk-more" aria-expanded={manage} onClick={() => setManage(v => !v)}>
-                <ChevronDown className={`h-3.5 w-3.5 ${manage ? 'rotate-180' : ''}`} aria-hidden /> {manage ? 'Hide saved setups' : `Saved setups (${setups.length})`}
+                <ChevronDown className={`h-3.5 w-3.5 ${manage ? 'rotate-180' : ''}`} aria-hidden /> {manage ? 'Hide saved setups' : setups.length ? `Saved setups (${setups.length})` : 'Load a saved setup'}
             </button>
             {manage && <SetupList setups={setups} current={applied?.id} />}
             {showHandover && setup && <SetupHandover setup={setup} onClose={() => setShowHandover(false)} />}

@@ -71,7 +71,7 @@ export interface ETLLog {
    */
   rowMatch?: RowMatch;
   /** Totals check: each measure's total in the file vs after cleaning. */
-  totalsCheck?: { column: string; uploaded: number | null; cleaned: number; blanked: number; changed: number }[];
+  totalsCheck?: { column: string; uploaded: number | null; /** Total after removing rows, before values were cleaned. */ tidied?: number; cleaned: number; blanked: number; changed: number }[];
   /** Re-run the cleaning with this option to reverse (or restore) the step. */
   revert?: { option: EtlUndoOption; value: boolean | 'day_first' | 'month_first' | Record<string, string> | CleaningRule[] | CleaningStep[] | ValueFix[] | null; label: string };
   /** A flag the user can decide on in the cleaning review. */

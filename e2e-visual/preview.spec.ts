@@ -637,9 +637,9 @@ for (const theme of ['light', 'dark'] as const) {
                 if (slug === 'cleaning') {
                     // The checklist: decide on flagged values and on blank cells, then the apply bar.
                     const quick = { timeout: 5000 };
-                    await page.getByRole('radio', { name: /They are real: keep them/ }).first().check(quick).catch(() => {});
-                    await page.getByRole('radio', { name: /Same thing: merge them/ }).first().check(quick).catch(() => {});
-                    await page.getByRole('radio', { name: /Count a blank as 0/ }).first().check(quick).catch(() => {});
+                    await page.getByRole('radio', { name: /^Keep them/ }).first().check(quick).catch(() => {});
+                    await page.getByRole('radio', { name: /^Merge them/ }).first().check(quick).catch(() => {});
+                    await page.getByRole('radio', { name: /^Count as 0/ }).first().check(quick).catch(() => {});
                     await page.waitForTimeout(400);
                     await page.screenshot({ path: path.join(OUT, `55-cleaning-review-${theme}.png`), fullPage: true });
                     await page.locator('.qi-chk-item.is-blank').first().screenshot({ path: path.join(OUT, `55-blank-choice-${theme}.png`), ...quick }).catch(() => {});
@@ -668,7 +668,7 @@ for (const theme of ['light', 'dark'] as const) {
                     await page.screenshot({ path: path.join(OUT, `57-ws-mapping-row-${theme}.png`) });
                 }
                 if (slug === 'cleaning') {
-                    await page.getByRole('button', { name: 'See every check, step by step' }).first().click().catch(() => {});
+                    await page.getByRole('button', { name: 'See every check', exact: true }).first().click().catch(() => {});
                     await page.waitForTimeout(500);
                     await page.locator('.qi-step:visible button[aria-expanded]').first().click().catch(() => {});
                     await page.waitForTimeout(500);
