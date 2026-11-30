@@ -426,7 +426,12 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
             : activeNumberFormat === 'currency_gbp' ? 'GBP' : undefined;
     // Only a currency the file actually states: an amount with no known currency gets no
     // symbol (never "$" by default for someone working in pounds or euros).
-    const primaryCurrency: string | undefined = explicitCurrency || currencyCodeFor(config?.metric) || undefined;
+    // The measure on the main axis. Answers saved before 30 Nov 2026 could name a
+    // second measure here (the margin drawn as a line) while the bars show another
+    // (profit): read the drawn column then, so profit never takes the margin's "%".
+    const drawnMetric: string | undefined = config?.metric && yKey && config.metric !== yKey && (config.secondaryMetrics || []).includes(config.metric)
+        ? yKey : config?.metric;
+    const primaryCurrency: string | undefined = explicitCurrency || currencyCodeFor(drawnMetric) || undefined;
     const currencySymbol = (code?: string) => {
         if (!code) return '';
         try {
@@ -444,7 +449,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         const known = new Set<string>();
         // Table calculations (% of total, % change, percentile) output points.
         const primaryKnown = calculationNumberFormat === 'percent'
-            || (!primaryCalc && !counts && Boolean(config?.metric && pointColumns.has(config.metric)));
+            || (!primaryCalc && !counts && Boolean(drawnMetric && pointColumns.has(drawnMetric)));
         if (primaryKnown) known.add(yKey);
         for (const metric of config?.secondaryMetrics || []) if (pointColumns.has(metric)) known.add(metric);
         const rows = Array.isArray(transformedData) ? transformedData : [];
@@ -456,7 +461,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         scales.set(yKey, primary);
         if (calculatedYLabel) scales.set(calculatedYLabel, primary);
         return { primaryPercentScale: primary, percentScales: scales };
-    }, [datasetColumns, config?.aggregation, config?.metric, config?.secondaryMetrics, calculationNumberFormat, primaryCalc, transformedData, yKey, calculatedYLabel]);
+    }, [datasetColumns, config?.aggregation, drawnMetric, config?.secondaryMetrics, calculationNumberFormat, primaryCalc, transformedData, yKey, calculatedYLabel]);
 
     // Helper for number formatting — uses activeNumberFormat which includes table calculation overrides
     const formatNumber = (value: number | undefined | null) => {
@@ -467,7 +472,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         // Intelligent Auto-Format
         if (!effectiveFormat || effectiveFormat === 'auto') {
             // Combine all available hints: config.metric, yLabel, and yKey
-            const metricRef = (config?.metric || yLabel || yKey || '').toLowerCase();
+            const metricRef = (drawnMetric || yLabel || yKey || '').toLowerCase();
             const metricName = metricRef;
             // Also check the raw question/label (yLabel) for leading "%" patterns
             const rawLabel = (yLabel || '').toLowerCase();
@@ -496,7 +501,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
             // Check for Currency indicators
             // Money is shown with a symbol only when the file gave its currency;
             // a column called "sales" alone does not say dollars or pounds.
-            else if (currencyCodeFor(config?.metric) || explicitCurrency) {
+            else if (currencyCodeFor(drawnMetric) || explicitCurrency) {
                 effectiveFormat = 'currency';
             }
             else if (metricName.includes('sales') || metricName.includes('revenue') || metricName.includes('price') || metricName.includes('cost') || metricName.includes('amount') || metricName.includes('profit') || metricName.includes('margin')) {
@@ -574,10 +579,10 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
     const formatCompactLabel = (value: number | undefined | null) => {
         if (value === undefined || value === null || isNaN(value)) return '0';
         const abs = Math.abs(value);
-        const metricRef = (config?.metric || yLabel || yKey || '').toLowerCase();
+        const metricRef = (drawnMetric || yLabel || yKey || '').toLowerCase();
         const autoDetect = !activeNumberFormat || activeNumberFormat === 'auto';
         const isCurrency = isCurrencyFormat(activeNumberFormat)
-            || (autoDetect && Boolean(currencyCodeFor(config?.metric)));
+            || (autoDetect && Boolean(currencyCodeFor(drawnMetric)));
         // Decimal places chosen in Style apply to the labels too.
         const labelDecimals = formatting?.decimals ?? 1;
         // "Raw number" / "Full" means no K/M shortening on the bars either.
@@ -680,10 +685,10 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
 
         // A table calculation changes what the values mean. Only infer from the
         // source metric when no calculation (or user-selected format) specifies it.
-        const metricRef = (config?.metric || yLabel || yKey || '').toLowerCase();
+        const metricRef = (drawnMetric || yLabel || yKey || '').toLowerCase();
         const hasExplicitFormat = activeNumberFormat !== 'auto';
         const isCurrency = isCurrencyFormat(activeNumberFormat) ||
-            (!hasExplicitFormat && (Boolean(currencyCodeFor(config?.metric)) || metricRef.includes('sales') || metricRef.includes('revenue') ||
+            (!hasExplicitFormat && (Boolean(currencyCodeFor(drawnMetric)) || metricRef.includes('sales') || metricRef.includes('revenue') ||
                 metricRef.includes('price') || metricRef.includes('cost') ||
                 metricRef.includes('amount') || metricRef.includes('profit')));
         const isPercent = activeNumberFormat === 'percent' ||

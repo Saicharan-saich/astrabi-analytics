@@ -11,6 +11,16 @@ import { NUMBER_SHAPES, PRESENTED_FILE, drawnName } from './numberShapes';
 
 // Presented by the real answer pipeline in __tests__/percentFormats.test.ts.
 const PRESENTED: Record<string, { analysis: any; formatting: any }> = JSON.parse(readFileSync(PRESENTED_FILE, 'utf8'));
+
+// An answer pinned or saved before the fix: the lead measure (the margin) named as the
+// main metric while the bars show profit, and nothing said about which column is a %.
+const reported = NUMBER_SHAPES.find(shape => shape.id === 'margin-pct-beside-profit')!;
+const SHAPES = [...NUMBER_SHAPES, { ...reported, id: 'saved-before-the-fix' }];
+{
+    const fresh = PRESENTED[reported.id];
+    const { seriesFormats: _dropped, ...config } = fresh.analysis.config;
+    PRESENTED['saved-before-the-fix'] = { formatting: fresh.formatting, analysis: { ...fresh.analysis, config: { ...config, metric: reported.measures![0] } } };
+}
 const presentShape = (shape: { id: string }) => PRESENTED[shape.id];
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -29,7 +39,7 @@ function firstValues(description: string): string[] {
 }
 
 function dashboard() {
-    const items = NUMBER_SHAPES.map(shape => {
+    const items = SHAPES.map(shape => {
         const { analysis, formatting } = presentShape(shape);
         // No SQL: the card shows these rows as they are (nothing re-runs in the browser).
         return { id: `pct-${shape.id}`, title: shape.id, width: 'half', datasetId: 'visual-sales', datasetName: 'Restaurant', result: { ...analysis, sql: '', aiSqlRefresh: undefined, formatting } };
@@ -45,7 +55,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.setViewportSize({ width: 1440, height: 1000 });
         await boot(page, theme, 'DASHBOARD', { dashboards: [dashboard()], activeDashboardId: 'percent-check' });
         const problems: string[] = [];
-        for (const shape of NUMBER_SHAPES) {
+        for (const shape of SHAPES) {
             const { analysis } = presentShape(shape);
             const card = page.locator('.react-grid-item').filter({ hasText: shape.id }).first();
             await card.scrollIntoViewIfNeeded();
