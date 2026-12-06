@@ -46,6 +46,8 @@ export interface ChatTurn {
     contextTurns?: number;
     /** user turns: earlier answers offered to the AI (it decides whether to use them) */
     sentContext?: number;
+    /** user turns: asked out loud in a voice conversation */
+    voice?: boolean;
     status?: 'pending' | 'done' | 'error' | 'stopped';
     progress?: string;
     answer?: ChatAnswer;

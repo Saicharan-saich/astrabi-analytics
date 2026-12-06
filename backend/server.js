@@ -34,6 +34,7 @@ const {
     normalizeAIConversationResponse,
     validateAIConversationRequest,
 } = require('./aiSqlConversation');
+const { validateVoiceSessionRequest, buildVoiceSession, createVoiceClientSecret } = require('./voiceSession');
 const {
     seedBundledBenchmarkHistory,
     upsertBenchmarkRun,
@@ -1776,6 +1777,43 @@ function applyLlmRateLimit(req, res, next) {
     return limiterForRequest(req, res, next);
 }
 
+// Live voice for AI SQL: a key for one short session with the voice model.
+// The browser sends only the dataset's name and column names; the rules, the
+// one tool (ask_data) and the model are set in voiceSession.js. The OpenAI
+// key never leaves this server.
+const VOICE_SESSION_RATE_LIMIT = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    max: 10,
+    message: { success: false, error: 'Too many voice sessions. Please wait a few minutes.' }
+});
+app.post('/api/voice/session', LLM_ENTRY_RATE_LIMIT, requireAuthenticatedUser, VOICE_SESSION_RATE_LIMIT, async (req, res) => {
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+        return res.status(503).json({ success: false, code: 'voice_not_configured', error: 'Voice is not set up yet.' });
+    }
+    const user = req.authUser;
+    if (user.role === 'viewer') {
+        return res.status(403).json({ success: false, error: 'Your account role does not have access to AI SQL.' });
+    }
+    const validated = validateVoiceSessionRequest(req.body);
+    if (!validated.valid) {
+        return res.status(400).json({ success: false, error: validated.error });
+    }
+    const quota = await checkAIQuota(user.userId, { action: 'ai_query' });
+    if (!quota.allowed) {
+        return res.status(429).json({ success: false, error: quota.reason, quotaExceeded: true });
+    }
+    try {
+        const session = buildVoiceSession(validated.value);
+        const key = await createVoiceClientSecret({ apiKey, session, userId: user.userId });
+        await logAIUsage(user.userId, user.email, 'voice_session', 0, session.model, 'voice session started');
+        res.json({ success: true, clientSecret: key.value, expiresAt: key.expiresAt, model: key.model });
+    } catch (error) {
+        console.error('[Voice] Session failed:', error.message);
+        res.status(502).json({ success: false, error: 'The voice service could not start a session. Please try again.' });
+    }
+});
+
 // Dedicated AI SQL conversational resolver. The browser supplies only the
 // current question and one previous resolved business question; the prompt,
 // model and token budget stay server-owned so the classifier cannot be
@@ -2396,6 +2434,7 @@ app.get('/api/ready', async (req, res) => {
         return res.json({
             status: 'ready',
             ai: process.env.OPENROUTER_API_KEY ? 'configured' : 'unavailable',
+            voice: process.env.OPENAI_API_KEY ? 'configured' : 'unavailable',
         });
     } catch (error) {
         console.error('[Readiness] Dependency check failed:', error.message);

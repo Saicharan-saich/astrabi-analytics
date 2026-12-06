@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NoDataYet } from './NoDataYet';
 import {
-    AlertTriangle, ArrowUp, BadgeCheck, Check, CheckCircle2, Code, Copy, CornerDownRight, History, Link2, Loader2, Lock, Maximize2,
+    AlertTriangle, ArrowUp, BadgeCheck, Check, CheckCircle2, Code, Copy, CornerDownRight, History, Link2, Loader2, Lock, Maximize2, Mic,
     MessageCircleQuestion, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Pin, RotateCcw, ShieldCheck, Sparkles, Square, Trash2,
 } from 'lucide-react';
 import { DataKindNote } from './DataKindNote';
@@ -34,6 +34,8 @@ import { useAuthStore } from '../store/useAuthStore';
 import { buildQuestionExamples } from '../services/ai-sql/scopeIntent';
 import { starterQuestions } from '../services/ai-sql/starterQuestions';
 import { tablesByDuckName, queryTablesOf } from '../utils/duckColumnType';
+import { VoiceChat } from './VoiceChat';
+import { voiceToolOutput, type VoiceToolOutput } from '../services/voice/voiceAnswer';
 
 interface AISQLViewProps {
     dataset: Dataset | null;
@@ -104,6 +106,13 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const threadRef = useRef<HTMLDivElement>(null);
     const loadedKey = useRef<string>('');
+    /** A live voice conversation is on (it replaces the typing box). */
+    const [voiceOpen, setVoiceOpen] = useState(false);
+    /** Latest chats, for the voice conversation waiting on an answer. */
+    const conversationsRef = useRef<Conversation[]>([]);
+    conversationsRef.current = conversations;
+    /** The turns the last send created. */
+    const lastSent = useRef<{ conversationId: string; userId: string; assistantId: string } | null>(null);
 
     // ── Load and save this dataset's chats ──
     useEffect(() => {
@@ -245,6 +254,7 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
         const userTurn: ChatTurn = { id: userId, role: 'user', createdAt: Date.now(), text, kind: route === 'chat' ? 'chat' : route === 'summary' ? 'summary' : route === 'explain' ? 'explain' : 'new', contextTurns: 0 };
         const assistantId = newId();
         const assistantTurn: ChatTurn = { id: assistantId, role: 'assistant', createdAt: Date.now(), status: 'pending', progress: 'Thinking' };
+        lastSent.current = { conversationId, userId, assistantId };
         updateConversation(conversationId, conversation => ({
             ...conversation,
             title: conversation.turns.length ? conversation.title : titleFrom(text),
@@ -431,6 +441,31 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
             if (activeRun.current === run) activeRun.current = null;
         }
     }, [dataset, active, busy, memory, updateConversation, updateTurn, examples, incrementAiSqlUsage, currentUser, overviewAnswer, runAnswerCheck]);
+
+    // ── Voice: the voice model asks, AI SQL answers as if it were typed ──
+    const sendRef = useRef(send);
+    sendRef.current = send;
+    const askByVoice = useCallback(async (question: string): Promise<VoiceToolOutput> => {
+        const pendingNow = () => conversationsRef.current.some(conversation => conversation.turns.some(turn => turn.status === 'pending'));
+        const waitUntil = async (done: () => boolean, ms: number) => {
+            const until = Date.now() + ms;
+            while (!done() && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 120));
+            return done();
+        };
+        // A typed question still being answered: let it finish first.
+        if (!await waitUntil(() => !pendingNow(), 70_000)) return { status: 'error', message: 'Another question is still being answered. Try again in a moment.' };
+        const hasAnswer = conversationsRef.current.some(conversation => answeredTurns(conversation).length > 0);
+        // The voice model only asks about the data: never send it on as small talk.
+        const forced: Route | undefined = classifyTurn(question, hasAnswer, dataset).kind === 'chat' ? 'analysis' : undefined;
+        lastSent.current = null;
+        await sendRef.current(question, forced);
+        const sent = lastSent.current as { conversationId: string; userId: string; assistantId: string } | null;
+        if (!sent) return { status: 'error', message: 'The question could not be sent.' };
+        updateTurn(sent.conversationId, sent.userId, { voice: true });
+        const turnOf = () => conversationsRef.current.find(c => c.id === sent.conversationId)?.turns.find(t => t.id === sent.assistantId);
+        await waitUntil(() => { const turn = turnOf(); return Boolean(turn && turn.status !== 'pending'); }, 75_000);
+        return voiceToolOutput(turnOf());
+    }, [dataset, updateTurn]);
 
     const stop = () => {
         const run = activeRun.current;
@@ -646,7 +681,7 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
 
                         {active?.turns.map((turn, index) => turn.role === 'user' ? (
                             <div key={turn.id} className="qi-chat-row is-user">
-                                <div className="qi-chat-bubble">{turn.text}</div>
+                                <div className="qi-chat-bubble">{turn.voice && <Mic className="qi-chat-voice-mark" aria-label="Asked out loud" />}{turn.text}</div>
                                 <div className="qi-chat-tag" title={turn.kind === 'follow_up' ? 'The AI built on the earlier question and SQL (never results)' : turn.kind === 'new' ? 'The AI answered it on its own' : turn.kind === 'summary' || turn.kind === 'explain' ? 'Worked out on your computer; nothing sent to the AI' : 'The AI replied in words'}>
                                     {turn.kind === 'follow_up' && <><Link2 className="h-3 w-3" aria-hidden /> Follow-up · the AI built on your last answer</>}
                                     {turn.kind === 'new' && index > 0 && <>{turn.sentContext ? 'New question · the AI treated it on its own' : 'New question'}</>}
@@ -841,6 +876,9 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
                     {limitStatus.allowed && limitStatus.limit !== Infinity && (
                         <p className="qi-chat-limit is-quiet">{limitStatus.remaining} of {limitStatus.limit} AI questions left · resets in {formatResetTime(limitStatus.resetsInMs)}</p>
                     )}
+                    {voiceOpen && dataset ? (
+                        <VoiceChat dataset={dataset} onAsk={askByVoice} onClose={() => setVoiceOpen(false)} />
+                    ) : (
                     <div className="qi-chat-composer">
                         <textarea
                             ref={inputRef}
@@ -882,6 +920,17 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
                             ) : (
                                 <span className="qi-chat-hint">Enter to send · Shift+Enter for a new line</span>
                             )}
+                            {!busy && !draft.trim() && (
+                                <button
+                                    type="button"
+                                    className="qi-chat-talk"
+                                    onClick={() => setVoiceOpen(true)}
+                                    disabled={!limitStatus.allowed}
+                                    title={limitStatus.allowed ? 'Have a spoken conversation about your data. It hears your questions and says the answers; your rows stay on this computer.' : 'AI SQL is not available right now'}
+                                >
+                                    <Mic className="h-4 w-4" aria-hidden /> Talk
+                                </button>
+                            )}
                             {busy ? (
                                 <button type="button" className="qi-chat-send is-stop" onClick={stop} aria-label="Stop answering">
                                     <Square className="h-3.5 w-3.5" aria-hidden />
@@ -893,6 +942,7 @@ export const AISQLView: React.FC<AISQLViewProps> = ({ dataset, onPin, initialQue
                             )}
                         </div>
                     </div>
+                    )}
                 </div>
             </section>
         </div>
