@@ -5,11 +5,13 @@ import { QuestionBuilder } from './QuestionBuilder';
 import { QuerySelect } from './QuerySelect';
 import { ChartVisualization } from './ChartVisualization';
 import { SmallMultiplesGrid } from './SmallMultiplesGrid';
+import { MeasurePanels } from './MeasurePanels';
+import { resultTableColumns } from '../utils/resultTable';
 import { resolveDimensionVisualization } from '../utils/dimensionVisualization';
 import { effectiveDataLabelMode, toggleDataLabels } from '../utils/dataLabelVisibility';
 import { AnalysisResult, Dataset, QueryConfig, FormattingConfig, AggregationType, TimeGrain, AnalysisType, ColumnType, RefreshSchedule } from '../types';
 import { runAnalysis } from '../services/analysisEngine';
-import { getCalculationDisplayName, applyMultipleCalculations, type TableCalculation, type CalculatedColumn } from '../utils/tableCalculations';
+import { getCalculationDisplayName, applyMultipleCalculations, calculationBlockedReason, calculationContext, type TableCalculation, type CalculatedColumn } from '../utils/tableCalculations';
 import { Tooltip } from './Tooltip';
 import { RefreshSchedulerDropdown } from './RefreshSchedulerDropdown';
 import { FormatPanel } from './FormatPanel';
@@ -73,7 +75,13 @@ function headlineQuestion(sentence: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, onUpdateFormatting, onPin, initialConfig, editingItemId, onSaveBackToDashboard, onCancelEdit, onLiveRefresh, isLiveRefreshing, refreshSchedule, onScheduleChange, isActive = true, onReset }) => {
+export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset, formatting, onUpdateFormatting, onPin, initialConfig, editingItemId, onSaveBackToDashboard, onCancelEdit, onLiveRefresh, isLiveRefreshing, refreshSchedule, onScheduleChange, isActive = true, onReset }) => {
+    // With several date columns, "Date field" decides which one questions, warnings and
+    // row lists use. It used to change only what "today" means.
+    const [anchorColumn, setAnchorColumn] = useState<string>(sourceDataset.timeContext?.anchorDateColumn || '');
+    const dataset = useMemo(() => (!anchorColumn || !sourceDataset.timeContext || anchorColumn === sourceDataset.timeContext.anchorDateColumn
+        ? sourceDataset
+        : { ...sourceDataset, timeContext: { ...sourceDataset.timeContext, anchorDateColumn: anchorColumn } }), [sourceDataset, anchorColumn]);
     const workspaceRef = useRef<HTMLDivElement>(null);
     const [workspaceWidth, setWorkspaceWidth] = useState(() => typeof window === 'undefined' ? 1200 : window.innerWidth);
     const [preferredBuilderWidth, setPreferredBuilderWidth] = useState(() => {
@@ -124,7 +132,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
     const [answerCheck, setAnswerCheck] = useState<AnswerCheck | 'pending' | undefined>(undefined);
     useEffect(() => {
         setAnswerCheck(undefined);
-        if (!result || result.error || !result.data?.length || !result.sql || !/^\s*(SELECT|WITH)\b/i.test(result.sql) || !dataset?.rows?.length) return;
+        if (!result || result.error || !result.data?.length || !result.sql || !/^(\s*--[^\n]*\n)*\s*(SELECT|WITH)\b/i.test(result.sql) || !dataset?.rows?.length) return;
         setAnswerCheck('pending');
         const timer = window.setTimeout(() => {
             try {
@@ -227,9 +235,6 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
     };
 
     // anchor_date: defaults to MAX of the anchor date column (defaultAnchorDate)
-    const [anchorColumn, setAnchorColumn] = useState<string>(
-        dataset.timeContext?.anchorDateColumn || ''
-    );
     const [asOfDate, setAsOfDate] = useState<string>(
         dataset.timeContext?.defaultAnchorDate || dataset.timeContext?.maxDate || ''
     );
@@ -237,7 +242,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
 
     // Recompute when dataset changes
     React.useEffect(() => {
-        const tc = dataset.timeContext;
+        const tc = sourceDataset.timeContext;
         if (tc) {
             setAnchorColumn(tc.anchorDateColumn || '');
             setAsOfDate(tc.defaultAnchorDate || tc.maxDate || '');
@@ -251,7 +256,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
 
     // Dedicated effect: sync asOfDate when ETL populates timeContext (async)
     React.useEffect(() => {
-        const tc = dataset.timeContext;
+        const tc = sourceDataset.timeContext;
         if (tc && !isUserOverride) {
             const newDate = tc.defaultAnchorDate || tc.maxDate || '';
             if (newDate) {
@@ -259,7 +264,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                 setAsOfDate(newDate);
             }
         }
-    }, [dataset.timeContext]);
+    }, [sourceDataset.timeContext]);
 
     // Reset ignores the configuration that was active at that moment. Any
     // later navigation into Builder (AI SQL, Quick Insights or dashboard edit)
@@ -357,6 +362,35 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         if (maxForCol && !isUserOverride) setAsOfDate(maxForCol);
     };
 
+    // A new "as of" date or date field is a new question: work the answer out again.
+    const datesRef = useRef(`${asOfDate}|${anchorColumn}`);
+    React.useEffect(() => {
+        const dates = `${asOfDate}|${anchorColumn}`;
+        if (dates === datesRef.current) return;
+        datesRef.current = dates;
+        if (lastRunConfig) void handleRun(lastRunConfig, { recordHistory: false });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [asOfDate, anchorColumn]);
+
+    // A card saved with its own "as of" date or date field opens with them.
+    React.useEffect(() => {
+        if (!editingItemId || !initialConfig) return;
+        const column = initialConfig.semanticRoles?.order_date;
+        if (column && sourceDataset.columns.some(c => c.name === column)) setAnchorColumn(column);
+        if (initialConfig.asOfDateFixed && initialConfig.asOfDate) { setAsOfDate(initialConfig.asOfDate); setIsUserOverride(true); }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editingItemId]);
+
+    /** With several date columns, "Date field" decides which one the question groups and filters by, not only today's date. */
+    const questionDates = () => ({
+        ...(anchorColumn && Object.keys(dataset.timeContext?.dateColumnMaxDates || {}).length > 1 ? { semanticRoles: { order_date: anchorColumn } } : {}),
+    });
+    /** What a pinned chart needs to be worked out again later: the whole question. */
+    const pinnedQuestion = (config: any): QueryConfig => ({
+        questionId: 'custom_builder', timeGrain: TimeGrain.RAW, analysisType: AnalysisType.STANDARD, ...questionDates(), ...config,
+        ...(isUserOverride ? { asOfDate, asOfDateFixed: true } : {}),
+    });
+
     /** The engine's question for a builder config (also used to split an answer when explaining a change). */
     const toQuery = (config: any): QueryConfig => ({
         questionId: 'custom_builder',
@@ -375,11 +409,14 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         asOfDate: asOfDate,
         comparison: ('comparison' in config) ? (config.comparison || '') : (result?.config?.comparison || ''),
         comparisonMode: config.comparisonMode || result?.config?.comparisonMode,
-        comparisonGrain: ('comparisonGrain' in config) ? config.comparisonGrain : (result?.config?.comparisonGrain),
+        comparisonGrain: (('comparisonGrain' in config) ? config.comparisonGrain : (result?.config?.comparisonGrain))
+            || ({ this_week: 'week', this_month: 'month', this_quarter: 'quarter', this_year: 'year' } as Record<string, string>)[config.timeFilter],
         comparisonOffset: ('comparisonOffset' in config) ? config.comparisonOffset : (result?.config?.comparisonOffset),
         ...(config.secondaryMetrics?.length > 0 ? { secondaryMetrics: config.secondaryMetrics, axisMode: config.axisMode || 'auto', secondaryMetricVisuals: config.secondaryMetricVisuals || {}, secondaryMetricAggregations: config.secondaryMetricAggregations || {} } : {}),
         ...(config.secondaryDimensions?.length > 0 ? { secondaryDimensions: config.secondaryDimensions } : {}),
         tableCalculations: (formatting?.tableCalculations || []).filter(c => c !== 'none'),
+        movingAvgWindow: formatting?.movingAvgWindow,
+        ...questionDates(),
     });
 
     const handleRun = async (config: any, options: { recordHistory?: boolean; startingPoint?: boolean } = {}) => {
@@ -624,7 +661,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         if (!result || !lastRunConfig) return;
         const targets = resolveTargets(dataset, lastRunConfig.dimension, selection);
         if (targets.length === 0) return;
-        const scope = rowsForBuilderConfig(dataset, lastRunConfig).filter(row => rowMatchesTargets(row, targets));
+        const scope = rowsForBuilderConfig(dataset, { ...lastRunConfig, asOfDate }).filter(row => rowMatchesTargets(row, targets));
         setExplore({ selection, targets, options: drillOptions(dataset, lastRunConfig, targets), rowCount: scope.length });
     }, [result, lastRunConfig, dataset]);
 
@@ -651,7 +688,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                 onSelect: () => setRowsView({
                     title: `Rows behind ${title}`,
                     conditions: targets.map(describeTarget),
-                    rows: rowsForBuilderConfig(dataset, lastRunConfig).filter(row => rowMatchesTargets(row, targets)),
+                    rows: rowsForBuilderConfig(dataset, { ...lastRunConfig, asOfDate }).filter(row => rowMatchesTargets(row, targets)),
                 }),
             },
         ];
@@ -678,7 +715,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
 
         // Only user-selected table calculations go to the Calculated tab
         // Comparison (previous_period) stays in Original tab — handled by ChartVisualization natively
-        const activeCalcs: TableCalculation[] = (formatting?.tableCalculations || []).filter(c => c !== 'none');
+        const activeCalcs: TableCalculation[] = (formatting?.tableCalculations || []).filter(c => c !== 'none' && !calculationBlockedReason(c, result.config?.aggregation));
 
         if (activeCalcs.length === 0) {
             return { data: result.data || [], columns: [] as CalculatedColumn[] };
@@ -699,10 +736,15 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
             formatting?.movingAvgWindow || 3,
             formatting?.tableCalculationComparison
                 ? { ...formatting.tableCalculationComparison, dimensionKey: result.xKey }
-                : undefined
+                : undefined,
+            calculationContext(result),
+            result.config?.limit,
         );
         return { data: transformedData, columns };
     }, [result, formatting?.tableCalculations, formatting?.tableCalculationComparison, formatting?.numberFormat, formatting?.movingAvgWindow]);
+
+    /** Every column the question asked for. Calculated views strip the comparison, so read what is left. */
+    const dataColumns = useMemo(() => result ? resultTableColumns({ ...result, data: tableData.data }) : [], [result, tableData]);
 
     const handleTableCalculationToggle = useCallback((calc: TableCalculation, isSelected: boolean) => {
         if (!formatting || !onUpdateFormatting) return;
@@ -763,7 +805,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
     const effectiveSavedSession = freshSession ? null : savedSession;
     const activeBuilderConfig = undoRestoreConfig || effectiveInitialConfig || effectiveSavedSession?.config || {};
     const dimensionLayout = useMemo(() => result
-        ? resolveDimensionVisualization(result.data, result.xKey, result.yKey, result.config, forceGridMode)
+        ? resolveDimensionVisualization(result.data, result.xKey, result.yKey, result.config, forceGridMode, result.secondaryYKeys)
         : null,
     [result, forceGridMode]);
 
@@ -1067,6 +1109,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                     pinTitle = firstCol.label || result.yLabel;
                                     pinResult = {
                                         ...result,
+                                        allGroups: undefined, overall: undefined, comparisonTotals: undefined,
                                         data: calcCleanData,
                                         yKey: firstCol.key,
                                         yLabel: firstCol.label,
@@ -1074,18 +1117,20 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                         visualizationMode: forceGridMode,
                                         formatting: calcFormatting,
                                         config: lastRunConfig ? { ...lastRunConfig, comparison: 'none' } : undefined,
-                                        queryConfig: lastRunConfig ? { ...lastRunConfig, comparison: 'none' } : undefined,
+                                        queryConfig: lastRunConfig ? pinnedQuestion({ ...lastRunConfig, comparison: '' }) : undefined,
                                     };
                                 } else {
                                     // Pin the ORIGINAL view — preserve config (comparison, filters, etc.)
-                                    pinTitle = result.yLabel;
+                                    // The title says what the card covers: "…for this month, filtered to channel: Online".
+                                    pinTitle = lastRunConfig ? headlineQuestion(describeBuilderQuestion(lastRunConfig)) : result.yLabel;
                                     pinResult = {
                                         ...result,
+                                        allGroups: undefined,
                                         vis: chartType,
                                         visualizationMode: forceGridMode,
                                         formatting: { ...formatting, tableCalculations: [] } as any,
                                         config: lastRunConfig || undefined,
-                                        queryConfig: lastRunConfig || undefined,
+                                        queryConfig: lastRunConfig ? pinnedQuestion(lastRunConfig) : undefined,
                                     };
                                 }
                                 // Edit mode: save back to dashboard (UPDATE existing item)
@@ -1324,6 +1369,32 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                             />
                                         );
                                     }
+                                    if (dimensionLayout?.measureKeys) {
+                                        return (
+                                            <MeasurePanels
+                                                measureKeys={dimensionLayout.measureKeys}
+                                                facetKey={dimensionLayout.useGrid ? dimensionLayout.facetKey : undefined}
+                                                data={dimensionLayout.rows}
+                                                config={result.config}
+                                                xKey={result.xKey}
+                                                seriesKey={dimensionLayout.seriesKey}
+                                                chartType={chartType}
+                                                onPointSelect={handlePointSelect}
+                                                formatting={{ ...formatting, tableCalculations: [] }}
+                                                controls={{
+                                                    onChartTypeChange: chooseChartType,
+                                                    onToggleFormat: onUpdateFormatting ? () => setIsFormatPanelOpen(!isFormatPanelOpen) : undefined,
+                                                    isFormatOpen: isFormatPanelOpen,
+                                                    onToggleAnalytics: onUpdateFormatting ? () => setIsAnalyticsPanelOpen(!isAnalyticsPanelOpen) : undefined,
+                                                    isAnalyticsOpen: isAnalyticsPanelOpen,
+                                                    onToggleLabels: onUpdateFormatting && formatting ? () => onUpdateFormatting(toggleDataLabels(formatting)) : undefined,
+                                                    onAIInsight: () => setIsAIInsightOpen(!isAIInsightOpen),
+                                                    isAIInsightOpen,
+                                                    chartContainerRef,
+                                                }}
+                                            />
+                                        );
+                                    }
                                     if (dimensionLayout?.useGrid && dimensionLayout.facetKey) {
                                         return (
                                             <SmallMultiplesGrid
@@ -1344,6 +1415,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                     return (
                                         <ChartVisualization
                                             key={`result-${result.xKey}-${result.yKey}-${chartType}`}
+                                            whole={result}
                                             data={dimensionLayout?.rows || result.data}
                                             config={result.config}
                                             xKey={result.xKey}
@@ -1552,8 +1624,9 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                     <table className="min-w-full divide-y divide-slate-200">
                                         <thead className="bg-slate-50 sticky top-0 z-10">
                                             <tr>
-                                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">{result.xKey.replace(/_/g, ' ')}</th>
-                                                <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">{result.yKey.replace(/_/g, ' ')}</th>
+                                                {dataColumns.map(col => (
+                                                    <th key={col.key} className={`px-6 py-3 ${col.kind === 'group' ? 'text-left' : 'text-right'} text-xs font-medium text-slate-500 uppercase tracking-wider`}>{col.label}</th>
+                                                ))}
                                                 {tableData.columns.map(col => (
                                                     <th key={col.key} className="px-6 py-3 text-right text-xs font-bold text-emerald-600 uppercase tracking-wider bg-emerald-50/50 border-l border-emerald-100">{col.label}</th>
                                                 ))}
@@ -1562,9 +1635,11 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                         <tbody className="bg-white divide-y divide-slate-200">
                                             {tableData.data.map((row, i) => (
                                                 <tr key={i} className="hover:bg-indigo-50/30 transition-colors">
-                                                    <td className="px-6 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{String(row[result.xKey])}</td>
-                                                    <td className="px-6 py-3 text-sm text-slate-600 text-right whitespace-nowrap font-mono">{Number(row[result.yKey]).toLocaleString(undefined, { maximumFractionDigits: formatting?.decimals ?? 2 })}</td>
+                                                    {dataColumns.map(col => col.kind === 'group'
+                                                        ? <td key={col.key} className="px-6 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{String(row[col.key] ?? '')}</td>
+                                                        : <td key={col.key} className="px-6 py-3 text-sm text-slate-600 text-right whitespace-nowrap font-mono">{row[col.key] === undefined || row[col.key] === null ? '–' : `${Number(row[col.key]).toLocaleString(undefined, { maximumFractionDigits: formatting?.decimals ?? 2 })}${col.kind === 'percent' ? '%' : ''}`}</td>)}
                                                     {tableData.columns.map(col => {
+                                                        if (row[col.key] === null || row[col.key] === undefined) return <td key={col.key} className="px-6 py-3 text-sm text-right font-mono border-l border-emerald-100 text-slate-500">–</td>;
                                                         const val = Number(row[col.key]) || 0;
                                                         const isNeg = val < 0;
                                                         const isZero = val === 0;

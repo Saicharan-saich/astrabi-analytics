@@ -214,6 +214,15 @@ function periodOf(day: string, grain: 'month' | 'quarter' | 'year'): Period {
     if (grain === 'quarter') { const q = Math.ceil(m / 3); return { key: `${y}-Q${q}`, label: `Q${q} ${y}` }; }
     return { key: `${y}-${String(m).padStart(2, '0')}-01`, label: `${MONTHS[m - 1]} ${y}` };
 }
+/** How much of the month, quarter or year around a day lies between the first and last day of the data. */
+function coveredShare(first: string, last: string, day: string, grain: 'month' | 'quarter' | 'year'): number {
+    const y = Number(day.slice(0, 4)), m = Number(day.slice(5, 7)) - 1;
+    const size = grain === 'year' ? 12 : grain === 'quarter' ? 3 : 1;
+    const from = Math.floor(m / size) * size;
+    const start = Date.UTC(y, from, 1), end = Date.UTC(y, from + size, 1);
+    const DAY = 86_400_000;
+    return (Math.min(end, Date.parse(`${last}T00:00:00Z`) + DAY) - Math.max(start, Date.parse(`${first}T00:00:00Z`))) / (end - start);
+}
 const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
 
 /** Gini-style unevenness, 0 (even) to 1 (one group has everything). */
@@ -403,6 +412,7 @@ export function buildDataStory(dataset: Dataset, question = ''): DataStory {
     // ── 2. trend ──
     let series: (Period & { value: number })[] = [];
     let partial: string | undefined;
+    let partialStart: string | undefined;
     if (measure && dateColumn && spanMonths >= 3) {
         const byPeriod = new Map<string, { label: string; sum: number; n: number }>();
         for (const row of rows) {
@@ -427,12 +437,13 @@ export function buildDataStory(dataset: Dataset, question = ''): DataStory {
             }
             series = filled;
         }
-        // A last month that has only a few days in it would look like a collapse.
-        if (grain === 'month' && lastDay && measure.agg === 'sum') {
-            const daysIn = new Date(Number(lastDay.slice(0, 4)), Number(lastDay.slice(5, 7)), 0).getDate();
-            if (Number(lastDay.slice(8, 10)) < daysIn * 0.8) partial = series[series.length - 1]?.label;
+        // A first or last period with only part of its days in it would look like a
+        // collapse. (A file dated once a month or quarter has no part periods.)
+        if (firstDay && lastDay && measure.agg === 'sum' && new Set(days.map(day => day.slice(8, 10))).size > 3) {
+            if (coveredShare(firstDay, lastDay, lastDay, grain) < 0.8) partial = series[series.length - 1]?.label;
+            if (coveredShare(firstDay, lastDay, firstDay, grain) < 0.8 && series.length > 1) partialStart = series[0]?.label;
         }
-        const complete = partial ? series.slice(0, -1) : series;
+        const complete = series.slice(partialStart ? 1 : 0, partial ? -1 : undefined);
         if (complete.length >= 3) {
             const last = complete[complete.length - 1];
             const lag = grain === 'month' ? 12 : grain === 'quarter' ? 4 : 1;
@@ -470,6 +481,7 @@ export function buildDataStory(dataset: Dataset, question = ''): DataStory {
                 if (overall && best.avg > overall * 1.12) points.push(`There is a seasonal pattern: ${MONTHS[best.m - 1]} is usually the strongest month (${pct(best.avg / overall - 1)} above an average month), ${MONTHS[worst.m - 1]} the weakest.`);
             }
             if (partial) points.push(`${partial} is left out of the comparison: the data stops part-way through it.`);
+            if (partialStart) points.push(`${partialStart} is left out of the comparison: the data starts part-way through it.`);
             findings.push({
                 id: 'trend', kind: 'trend', eyebrow: 'Trend', headline, points,
                 chart: { data: series.map(p => ({ period: grain === 'month' ? p.key : p.label, [`${measure.name}`]: round(p.value) })), xKey: 'period', yKey: measure.name, vis: complete.length > 8 ? 'area' : 'bar', yLabel: `${capital(measure.label)} by ${grainWord}`, numberFormat: measure.numberFormat },
@@ -630,7 +642,7 @@ export function buildDataStory(dataset: Dataset, question = ''): DataStory {
     }
 
     // ── 5. movers: who grew and who fell recently ──
-    const complete = partial ? series.slice(0, -1) : series;
+    const complete = series.slice(partialStart ? 1 : 0, partial ? -1 : undefined);
     // Periods far from the ones around them (a one-off spike or dip).
     const unusual: { p: Period & { value: number }; i: number; z: number; baseline: number }[] = [];
     if (complete.length >= 8) {

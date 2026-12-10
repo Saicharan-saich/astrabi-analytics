@@ -1,6 +1,10 @@
 import type { AnalysisResult, DashboardItem, Dataset } from '../types';
 import { sanitizeDashboard, dashboardRecipeKey } from '../shared/dashboardPrivacy.mjs';
 import { validateReadOnlySQL } from './ai-sql/sqlSafety';
+import { calculatedResult, cardCalculation } from '../utils/calculatedCard';
+
+/** A saved Question Builder question: a number to work out, with no SQL or registry ID of its own. */
+export const isBuilderQuestion = (config: any): boolean => Boolean(config?.metric && !config.aiSql && (!config.questionId || config.questionId === 'custom_builder'));
 
 /** Keep complete local answers when the cloud recipe is unchanged. */
 export function restoreDashboardItems(cloudItems: DashboardItem[], localItems: DashboardItem[]): DashboardItem[] {
@@ -17,6 +21,7 @@ export function restoreDashboardItems(cloudItems: DashboardItem[], localItems: D
                 ...item.result, data: cached.data, kpi: cached.kpi, growth: cached.growth,
                 insight: cached.insight, validation: cached.validation, confidence: cached.confidence,
                 warnings: cached.warnings, explainability: cached.explainability, needsLocalData: false,
+                comparisonTotals: cached.comparisonTotals, overall: cached.overall,
             },
         };
     });
@@ -58,15 +63,20 @@ export async function rebuildDashboardItem(item: DashboardItem, dataset: Dataset
                 ? execution.data[0]?.[previous.yKey] : undefined,
         };
     } else {
-        const config = previous.queryConfig || previous.config;
+        const saved = previous.queryConfig || previous.config;
+        // Charts pinned from Question Builder were saved without the ID that says so.
+        const config = isBuilderQuestion(saved) ? { timeGrain: 'Raw Date', analysisType: 'Standard', ...saved, questionId: 'custom_builder' } as typeof saved : saved;
         if (!config?.questionId) throw new Error('This visual needs its original analysis to be pinned again.');
         const { runAnalysis } = await import('./analysisEngine');
         // Dashboard filters hand over a subset of rows: the question runs on exactly those.
         const scoped = sourceRows === dataset.rows ? dataset : { ...dataset, rows: sourceRows, totalRows: sourceRows.length };
         fresh = await runAnalysis(scoped, {
-            ...config, asOfDate: dataset.timeContext?.defaultAnchorDate || dataset.timeContext?.maxDate || '',
+            // An "as of" date the user set stays; otherwise the card follows the newest data.
+            ...config, asOfDate: (config.asOfDateFixed && config.asOfDate) || dataset.timeContext?.defaultAnchorDate || dataset.timeContext?.maxDate || '',
         });
         if (fresh.error) throw new Error(fresh.error);
+        const calculation = cardCalculation(previous.yKey);
+        if (calculation) fresh = calculatedResult(fresh, calculation, previous.formatting);
         fresh = { ...fresh, vis: previous.vis || fresh.vis, formatting: previous.formatting, visualizationMode: previous.visualizationMode, queryConfig: config };
     }
     return {

@@ -9,6 +9,7 @@ import {
     GroupFilter, OrderBy, AggregationType, TimeGrain, Expression, AggregateComparisonFilter
 } from './types';
 import { DateRange } from '../dateHelpers';
+import { isRateName } from '../../utils/numberKind';
 
 /** The raw config object produced by QuestionBuilder's handleRun / evaluateLocally */
 export interface UIQueryConfig {
@@ -219,8 +220,13 @@ export function buildQueryPlan(
     // 3. Measure filters → GROUP (HAVING) — this is the critical semantic fix
     if (query.measureFilters) {
         for (const mf of query.measureFilters) {
+            // The filter applies to the number it names: "profit > 100" on an answer
+            // about revenue keeps the groups whose profit is over 100.
+            const shown = mf.column === query.metric || !mf.column ? metrics[0] : metrics.find(m => m.id === `sec_${mf.column}`);
+            const aggregation: AggregationType = isRateName(mf.column || '') ? 'AVG' : 'SUM';
             groupFilters.push({
-                metricId: 'primary',  // Currently measure filters reference the primary metric
+                metricId: shown?.id || `filter_${mf.column}`,
+                ...(shown ? {} : { metric: { id: `filter_${mf.column}`, alias: metricAlias(mf.column, aggregation), expression: { type: 'column', column: mf.column }, aggregation } as Metric }),
                 op: mf.operator as GroupFilter['op'],
                 value: mf.value,
             });

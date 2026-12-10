@@ -103,6 +103,9 @@ export function sameFigure(shown: Value, recomputed: Value): boolean {
     return text(shown) === text(recomputed);
 }
 const isFigure = (v: Value) => typeof v === 'number';
+const EARLIER = new Set(['previous_value', 'growth_pct']);
+/** "2026", "2026-Q3", "2026-11", "2026-W48", "2026-11-30". */
+const TIME_LABEL = /^\d{4}(-(Q[1-4]|W\d{2}|\d{2}(-\d{2})?))?$/;
 const show = (v: Value) => (v === null ? 'blank' : typeof v === 'number' ? fmt(v) : String(v));
 
 /** Compare what was shown with what was recomputed: every row of one must be a row of the other. */
@@ -110,7 +113,7 @@ function compareRows(shown: Value[][], expected: EvalResult, full?: EvalResult):
     const matchIndex: number[] = [];
     const cols = expected.cols;
     const differences: FigureDifference[] = [];
-    let checked = 0, matched = 0, zeroForBlank = 0;
+    let checked = 0, matched = 0, zeroForBlank = 0, emptyPeriods = 0;
     // A 0 drawn where there was nothing to add up (no values in that group) is a display choice, not a wrong figure.
     const blankAsZero = (a: Value, b: Value) => (a === 0 && b === null) || (a === null && b === 0);
     const textCols = cols.map((_, i) => expected.rows.some(r => r[i] !== null && !isFigure(r[i])) || shown.some(r => r[i] !== null && typeof r[i] !== 'number'));
@@ -129,6 +132,16 @@ function compareRows(shown: Value[][], expected: EvalResult, full?: EvalResult):
         if (j >= 0) zeroForBlank += pool[j].filter((v, c) => !sameFigure(row[c], v) && blankAsZero(row[c], v)).length;
         if (j >= 0) { used.add(j); matched += figures; matchIndex[n] = j; return; }
         j = textCols.some(Boolean) ? pool.findIndex((cand, i) => !used.has(i) && keyMatch(row, cand)) : (!used.has(n) && n < pool.length ? n : -1);
+        // A day or month with no rows is drawn as 0. The query has no such group, and 0 is right.
+        if (j < 0 && row.some(v => typeof v === 'string' && TIME_LABEL.test(v)) && row.every((v, c) => !isFigure(v) || v === 0 || EARLIER.has(cols[c]))) {
+            matchIndex[n] = -1;
+            // What the earlier period had is not worked out again for a period with no rows now.
+            const unread = row.filter((v, c) => isFigure(v) && EARLIER.has(cols[c])).length;
+            checked -= unread;
+            matched += figures - unread;
+            emptyPeriods++;
+            return;
+        }
         if (j < 0) {
             matchIndex[n] = -1;
             differences.push({ where: label(row), column: '', shown: 'this row', recomputed: 'no such row in a fresh calculation' });
@@ -147,7 +160,7 @@ function compareRows(shown: Value[][], expected: EvalResult, full?: EvalResult):
         });
     });
     let rowCountNote: string | undefined;
-    if (!full && shown.length !== expected.rows.length) rowCountNote = `The answer has ${plural(shown.length, 'row')}; a fresh calculation gives ${expected.rows.length.toLocaleString('en-GB')}.`;
+    if (!full && shown.length - emptyPeriods !== expected.rows.length) rowCountNote = `The answer has ${plural(shown.length, 'row')}; a fresh calculation gives ${expected.rows.length.toLocaleString('en-GB')}.`;
     return { checked, matched, differences, rowCountNote, zeroForBlank, matchIndex };
 }
 

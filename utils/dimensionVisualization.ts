@@ -6,6 +6,12 @@ export interface DimensionVisualizationLayout {
     seriesKey?: string;
     rows: Record<string, any>[];
     groupedDimensions: string[];
+    /**
+     * Set when the colours are already taken by a split (Channel) and more than
+     * one number was asked for (Revenue and Profit): each number gets its own
+     * panel, so none of them is left off the picture.
+     */
+    measureKeys?: string[];
 }
 
 const MAX_FACETS = 50;
@@ -17,6 +23,19 @@ const COMPOSITE_SERIES_KEY = '__qi_group_series';
  * untouched unless multiple dimensions need a composite chart legend.
  */
 export function resolveDimensionVisualization(
+    rows: Record<string, any>[],
+    xKey: string,
+    yKey: string,
+    config: { dimension?: string; secondaryDimensions?: string[] } | undefined,
+    mode: DimensionViewMode,
+    secondaryYKeys: string[] = [],
+): DimensionVisualizationLayout {
+    const layout = resolveDimensions(rows, xKey, yKey, config, mode);
+    const extra = secondaryYKeys.filter(key => key !== yKey && rows.some(row => Number.isFinite(row[key])));
+    return layout.seriesKey && extra.length ? { ...layout, measureKeys: [yKey, ...new Set(extra)] } : layout;
+}
+
+function resolveDimensions(
     rows: Record<string, any>[],
     xKey: string,
     yKey: string,

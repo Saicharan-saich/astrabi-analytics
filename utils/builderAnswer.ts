@@ -1,4 +1,5 @@
 import type { AnalysisResult, FormattingConfig } from '../types';
+import { isRateName } from './numberKind';
 
 export interface BuilderQuestionDescription {
     metric?: string;
@@ -53,7 +54,11 @@ const describeFilters = (config: BuilderQuestionDescription): string[] => {
         if (values?.length) descriptions.push(`${words(column)}: ${values.slice(0, 2).join(' or ')}${values.length > 2 ? ` and ${values.length - 2} more` : ''}`);
     }
     for (const filter of config.measureFilters || []) {
-        if (filter.column && Number.isFinite(filter.value)) descriptions.push(`${words(filter.column)} ${filter.operator} ${filter.value}`);
+        if (!filter.column || !Number.isFinite(filter.value)) continue;
+        // The filter keeps groups by their total (or average), so name it that way.
+        const how = filter.column === config.metric ? config.aggregation : config.secondaryMetrics?.includes(filter.column)
+            ? config.secondaryMetricAggregations?.[filter.column] : isRateName(filter.column) ? 'AVG' : 'SUM';
+        descriptions.push(`${measure(filter.column, how)} ${filter.operator} ${filter.value}`);
     }
     for (const filter of config.dateFilters || []) {
         if (!filter.column || !filter.values?.length) continue;
@@ -114,23 +119,41 @@ export function describeBuilderQuestion(config: BuilderQuestionDescription): str
 export function describeComparison(result: AnalysisResult | undefined): string | null {
     const config: any = result?.config;
     if (!result || result.error || !config?.comparison || config.comparison === 'none' || !result.data?.length) return null;
-    let now = 0; let before = 0; let paired = 0;
-    for (const row of result.data) {
-        const v = Number(row[result.yKey]); const p = Number(row.previous_value);
-        if (!Number.isFinite(v) || !Number.isFinite(p)) continue;
-        now += v; before += p; paired++;
+    const aggregation = String(config.aggregation || 'SUM').toUpperCase();
+    // Both periods as a whole. Adding up the rows shown missed anything sold in
+    // only one of the two, and averages, highs and customers do not add up.
+    let now = result.comparisonTotals?.now ?? null;
+    let before = result.comparisonTotals?.before ?? null;
+    if (!result.comparisonTotals) {
+        // Saved before totals were kept: only one row, or a total with every row paired, can be read safely.
+        const rows = result.data.filter((row: any) => Number.isFinite(Number(row[result.yKey] ?? NaN)) && Number.isFinite(Number(row.previous_value ?? NaN)));
+        const safe = rows.length === result.data.length && (rows.length === 1 || ['SUM', 'COUNT'].includes(aggregation));
+        if (!safe) return null;
+        now = rows.reduce((sum: number, row: any) => sum + Number(row[result.yKey]), 0);
+        before = rows.reduce((sum: number, row: any) => sum + Number(row.previous_value), 0);
     }
-    if (!paired) return null;
-    const avg = String(config.aggregation || 'SUM').toUpperCase() === 'AVG';
-    if (avg) { now /= paired; before /= paired; }
+    if (now === null || before === null) return null;
     const fmt = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 2 });
     const grain = config.comparisonGrain || 'period';
+    const timeFilter = String(config.timeFilter || '');
+    const rolling = timeFilter.match(/^last_(\d+)_(days|weeks|months|years)$/);
+    const dates = result.comparisonDates;
+    const wholeMonths = Boolean(dates && dates.start.endsWith('-01') && new Date(Date.parse(`${dates.end}T00:00:00Z`) + 86_400_000).getUTCDate() === 1);
+    const calendar = ({ today: 'day', yesterday: 'day', this_week: 'week', this_month: 'month', this_quarter: 'quarter', this_year: 'year' } as Record<string, string>)[timeFilter];
     const against = config.comparison === 'same_period_last_n'
         ? `the same period ${Number(config.comparisonOffset) > 1 ? `${config.comparisonOffset} ${grain}s` : `a ${grain}`} earlier`
-        : String(config.timeFilter || '').startsWith('this_') ? `the same days of the ${grain} before` : `the ${grain} before`;
+        : config.comparison === 'same_period_last_year' ? 'the same period a year earlier'
+            : rolling ? `the ${rolling[1]} ${rolling[2]} before`
+                : calendar === 'day' ? 'the day before'
+                    : calendar ? (wholeMonths && (calendar === 'month') ? 'the month before' : `the same days of the ${calendar} before`) : 'the period before';
+    // Say which dates, so the figure can be found again.
+    const day = (value: string, year: boolean) => new Date(`${value}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+    const when = !dates ? '' : dates.start === dates.end ? `, ${day(dates.end, true)}` : `, ${day(dates.start, dates.start.slice(0, 4) !== dates.end.slice(0, 4))} to ${day(dates.end, true)}`;
     const change = before ? (now - before) / Math.abs(before) : null;
     const how = change === null ? '' : ` (${change >= 0 ? '+' : '−'}${Math.abs(change * 100).toFixed(1)}%)`;
-    return `${avg ? 'On average' : 'In total'}: ${fmt(now)} against ${fmt(before)} in ${against}${how}.`;
+    const lead = ({ AVG: 'On average', MEDIAN: 'Typically', MIN: 'Lowest overall', MAX: 'Highest overall', COUNT_DISTINCT: 'Different ones overall' } as Record<string, string>)[aggregation] || 'In total';
+    const partial = Number(config.limit) > 0 || config.measureFilters?.length;
+    return `${lead}${partial ? ', including groups not listed' : ''}: ${fmt(now)} against ${fmt(before)} in ${against}${when}${how}.`;
 }
 
 export function describeBuilderFinding(result: AnalysisResult | undefined, formatting?: FormattingConfig): string | null {

@@ -16,7 +16,7 @@ const formatting = {
     tableCalculationComparison: fields('mode referenceValue'),
 };
 const query = {
-    ...fields('metric dimension aggregation timeGrain analysisType limit sort chartType questionLabel asOfDate includeZeroValues comparison comparisonMode comparisonGrain comparisonOffset chartStyle axisMode questionId timeFilter aiSql'),
+    ...fields('metric dimension aggregation timeGrain analysisType limit sort chartType questionLabel asOfDate asOfDateFixed includeZeroValues comparison comparisonMode comparisonGrain comparisonOffset chartStyle axisMode questionId timeFilter aiSql'),
     filters: map(list(scalar)), excludeFilters: map(list(scalar)),
     measureFilters: list(filter), numericFilters: list(filter), likeFilters: list(filter),
     dateFilters: list({ ...fields('column timeGrain'), values: list(scalar) }),

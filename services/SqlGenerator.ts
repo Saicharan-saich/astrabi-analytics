@@ -1,5 +1,6 @@
 
 import { escapeStringValue } from './analysisValidator';
+import { trailingWindowStart } from './dateHelpers';
 
 export interface SqlQueryConfig {
     metric: string;
@@ -116,7 +117,7 @@ export class SqlGenerator {
             } else if (timeFilter === 'last_30_days') {
                 clauses.push(`${dateRef} >= ${safeDate(dates.last_30_days)}`);
             } else if (timeFilter === 'last_90_days') {
-                clauses.push(`${dateRef} >= ${safeDate(dates.last_90_days)}`);
+                clauses.push(`${dateRef} >= ${safeDate(trailingWindowStart(dates.today, 90, 'days'))}`);
             } else if (timeFilter.startsWith('last_')) {
                 // Dynamic parsing for last_N_days/weeks/months/years/cyears
                 const match = timeFilter.match(/^last_(\d+)_(c?[a-z]+)$/);
@@ -132,17 +133,7 @@ export class SqlGenerator {
                         const endDate = new Date(Date.UTC(asOfYear - 1, 11, 31)).toISOString().split('T')[0];
                         clauses.push(`${dateRef} BETWEEN ${safeDate(startDate)} AND ${safeDate(endDate)}`);
                     } else {
-                        const targetDate = new Date(today);
-                        if (unit === 'days') {
-                            targetDate.setUTCDate(today.getUTCDate() - n);
-                        } else if (unit === 'weeks') {
-                            targetDate.setUTCDate(today.getUTCDate() - (n * 7));
-                        } else if (unit === 'months') {
-                            targetDate.setUTCMonth(today.getUTCMonth() - n);
-                        } else if (unit === 'years') {
-                            targetDate.setUTCFullYear(today.getUTCFullYear() - n);
-                        }
-                        const startDate = targetDate.toISOString().split('T')[0];
+                        const startDate = trailingWindowStart(dates.today, n, unit);
                         clauses.push(`${dateRef} >= ${safeDate(startDate)}`);
                     }
                 } else {

@@ -88,8 +88,10 @@ export interface DateFilter {
 }
 
 export interface GroupFilter {
-    metricId: string;  // Must reference an existing metric's id
-    op: '>' | '<' | '>=' | '<=' | '=';
+    metricId: string;  // An existing metric's id, unless `metric` is given
+    /** The number the filter names, when it is not one of those on screen. */
+    metric?: Metric;
+    op: '>' | '<' | '>=' | '<=' | '=' | '!=';
     value: number;
 }
 
@@ -153,6 +155,7 @@ export interface QueryPlan {
     limit?: number;
     // Execution hints (not part of SQL, used by JS engine)
     _dateColumnKey?: string;         // Resolved date column for time bucketing
+    _skipUndated?: boolean;          // Some rows have no date: leave them out of a time axis in SQL too
     _emptyBucketMode?: 'include' | 'exclude'; // time → include, categorical → exclude
     /** Row-level "vs aggregate" filters (e.g. above-average). Read only by the
      *  SQL compiler; the JS engine ignores it. Set by the AI QB mapper. */
@@ -178,6 +181,7 @@ export interface ComparisonConfig {
     offset?: number;        // For last_n: how many periods back
     grain?: string;         // For last_n: the grain of the offset
     dateRange?: { start: string; end: string };  // Resolved time filter bounds
+    timeFilter?: string;    // The range picked: "the period before" depends on it
 }
 
 export type TableCalculation =
@@ -186,6 +190,7 @@ export type TableCalculation =
     | 'moving_avg'
     | 'pct_change'
     | 'rank'
+    | 'rank_asc'
     | 'difference';
 
 export interface EnrichedQuery {

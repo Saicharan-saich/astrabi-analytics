@@ -154,7 +154,7 @@ export const FilterItem: React.FC<FilterItemProps> = ({
                                     {availableValues.filter(v => v.toLowerCase().includes(searchTerm.toLowerCase())).length === 0 ? (
                                         <div className="px-3 py-2 text-sm text-slate-500">No values</div>
                                     ) : (
-                                        availableValues.filter(v => v.toLowerCase().includes(searchTerm.toLowerCase())).map(val => (
+                                        availableValues.filter(v => v.toLowerCase().includes(searchTerm.toLowerCase())).slice(0, 200).map(val => (
                                             <label
                                                 key={val}
                                                 className="flex items-center px-3 py-2 hover:bg-purple-500/20 cursor-pointer text-sm text-slate-300"
@@ -168,6 +168,9 @@ export const FilterItem: React.FC<FilterItemProps> = ({
                                                 <span className="text-slate-300">{val}</span>
                                             </label>
                                         ))
+                                    )}
+                                    {availableValues.filter(v => v.toLowerCase().includes(searchTerm.toLowerCase())).length > 200 && (
+                                        <div className="px-3 py-2 text-xs text-slate-500">Search to find the rest</div>
                                     )}
                                 </div>
                             </div>

@@ -1,3 +1,5 @@
+import { periodPositions } from './timeBuckets';
+
 export type TableCalculation =
     | 'none'
     | 'percent_of_total'
@@ -24,6 +26,48 @@ export interface TableCalculationComparison {
     dimensionKey?: string;
 }
 
+/** What a calculation needs to know beyond the rows on screen. */
+export interface CalculationContext {
+    /** Every group, when the rows are only the top or bottom N: shares and ranks are of all of them. */
+    allRows?: any[];
+    /** The time column, when the rows run over time: "previous" is the period before, whatever the sort. */
+    timeKey?: string;
+    /** Further splits (channel): each has its own running total and its own previous period. */
+    splitKeys?: string[];
+    /** Totals and counts: a split with no row in a period had 0 there. */
+    additive?: boolean;
+}
+
+/** Totals and counts add up. Averages, highs, lows and different customers do not. */
+export const addsUp = (aggregation?: string): boolean => ['SUM', 'COUNT', 'COUNT_ALL'].includes(String(aggregation || 'SUM').toUpperCase());
+
+/** Why a calculation cannot be used with this kind of number, if it cannot. */
+export function calculationBlockedReason(calculation: TableCalculation, aggregation?: string): string {
+    return ['percent_of_total', 'running_total'].includes(calculation) && !addsUp(aggregation)
+        ? 'Needs a Total or a Count: averages, highs, lows and different items do not add up' : '';
+}
+
+const numberOrNull = (value: any): number | null => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
+
+/**
+ * For each row, its split's values in time order and where the row stands among
+ * them. Periods with no row are there too: 0 for a total, blank for an average.
+ */
+function seriesOf(data: any[], yKey: string, context?: CalculationContext): { values: (number | null)[]; at: number }[] {
+    const splitKeys = context?.splitKeys || [];
+    const periods = context?.timeKey ? periodPositions([...new Set(data.map(row => String(row[context.timeKey!])))]) : null;
+    const series = new Map<string, (number | null)[]>();
+    const places = data.map(row => {
+        const split = splitKeys.map(key => String(row[key])).join('\u0001');
+        if (!series.has(split)) series.set(split, periods ? new Array(periods.length).fill(context?.additive ? 0 : null) : []);
+        const values = series.get(split)!;
+        const at = periods ? periods.at.get(String(row[context!.timeKey!]))! : values.length;
+        values[at] = numberOrNull(row[yKey]);
+        return { values, at };
+    });
+    return places;
+}
+
 export interface CalculationResult {
     transformedData: any[];
     yLabel: string;
@@ -44,6 +88,7 @@ export function applyTableCalculation(
     comparison?: TableCalculationComparison,
     /** The query kept only the top N groups: shares are then of those N, not of everything. */
     limitedTo?: number,
+    context?: CalculationContext,
 ): CalculationResult {
 
     if (!data || data.length === 0 || calculation === 'none') {
@@ -65,16 +110,17 @@ export function applyTableCalculation(
     const referenceBaseline = referenceRow ? Number(referenceRow[yKey]) || 0 : undefined;
     const hasSelectedBaseline = referenceBaseline !== undefined;
     const selectedBaselineLabel = comparison?.referenceValue || 'selected value';
+    const everyValue = (context?.allRows || data).map(row => numberOrNull(row[yKey])).filter((v): v is number => v !== null);
 
     switch (calculation) {
         case 'percent_of_total': {
-            const total = data.reduce((sum, row) => sum + (Number(row[yKey]) || 0), 0);
-            transformedData = data.map(row => ({
-                ...row,
-                [targetKey]: total !== 0 ? (Number(row[yKey]) / total) * 100 : 0
-            }));
-            // Cut to the top N, the shares add up to 100% of those N only: say so.
-            yLabel = limitedTo && limitedTo > 0 && data.length >= limitedTo
+            const total = everyValue.reduce((sum, value) => sum + value, 0);
+            transformedData = data.map(row => {
+                const value = numberOrNull(row[yKey]);
+                return { ...row, [targetKey]: value === null ? null : total === 0 ? 0 : (value / total) * 100 };
+            });
+            // Without the other groups, the shares add up to 100% of those N only: say so.
+            yLabel = !context?.allRows && limitedTo && limitedTo > 0 && data.length >= limitedTo
                 ? `% of the top ${data.length} shown (${originalYLabel})`
                 : `% of Total (${originalYLabel})`;
             suggestedNumberFormat = 'percent';
@@ -82,39 +128,34 @@ export function applyTableCalculation(
         }
 
         case 'rank_asc': {
-            // Build rank map using original indices to survive object cloning
-            const indexed = data.map((row, i) => ({ i, v: Number(row[yKey]) || 0 }));
-            indexed.sort((a, b) => a.v - b.v);
-            const rankMap = new Map<number, number>();
-            indexed.forEach((item, rank) => rankMap.set(item.i, rank + 1));
-            transformedData = data.map((row, i) => ({
-                ...row,
-                [targetKey]: rankMap.get(i) || 0
-            }));
+            // Equal values share a place, and the place is among every group, not only those listed.
+            transformedData = data.map(row => {
+                const value = numberOrNull(row[yKey]);
+                return { ...row, [targetKey]: value === null ? null : 1 + everyValue.filter(other => other < value).length };
+            });
             yLabel = `Rank (Ascending) of ${originalYLabel}`;
             suggestedNumberFormat = 'raw';
             break;
         }
 
         case 'rank_desc': {
-            const indexed = data.map((row, i) => ({ i, v: Number(row[yKey]) || 0 }));
-            indexed.sort((a, b) => b.v - a.v);
-            const rankMap = new Map<number, number>();
-            indexed.forEach((item, rank) => rankMap.set(item.i, rank + 1));
-            transformedData = data.map((row, i) => ({
-                ...row,
-                [targetKey]: rankMap.get(i) || 0
-            }));
+            // Equal values share a place, and the place is among every group, not only those listed.
+            transformedData = data.map(row => {
+                const value = numberOrNull(row[yKey]);
+                return { ...row, [targetKey]: value === null ? null : 1 + everyValue.filter(other => other > value).length };
+            });
             yLabel = `Rank (Descending) of ${originalYLabel}`;
             suggestedNumberFormat = 'raw';
             break;
         }
 
         case 'running_total': {
-            let cumulative = 0;
-            transformedData = data.map(row => {
-                cumulative += Number(row[yKey]) || 0;
-                return { ...row, [targetKey]: cumulative };
+            const places = seriesOf(data, yKey, context);
+            const sums = new Map<(number | null)[], number[]>();
+            transformedData = data.map((row, i) => {
+                const { values, at } = places[i];
+                if (!sums.has(values)) { let sum = 0; sums.set(values, values.map(value => (sum += value ?? 0))); }
+                return { ...row, [targetKey]: sums.get(values)![at] };
             });
             yLabel = `Running Total of ${originalYLabel}`;
             suggestedNumberFormat = originalNumberFormat as any;
@@ -123,11 +164,11 @@ export function applyTableCalculation(
 
         case 'moving_avg': {
             const w = Math.max(1, movingAvgWindow); // Ensure at least 1
-            transformedData = data.map((row, idx) => {
-                const start = Math.max(0, idx - (w - 1));
-                const window = data.slice(start, idx + 1);
-                const avg = window.reduce((s, r) => s + (Number(r[yKey]) || 0), 0) / window.length;
-                return { ...row, [targetKey]: avg };
+            const places = seriesOf(data, yKey, context);
+            transformedData = data.map((row, i) => {
+                const { values, at } = places[i];
+                const window = values.slice(Math.max(0, at - w + 1), at + 1).filter((value): value is number => value !== null);
+                return { ...row, [targetKey]: window.length ? window.reduce((sum, value) => sum + value, 0) / window.length : null };
             });
             yLabel = `${w}-Period Moving Avg of ${originalYLabel}`;
             suggestedNumberFormat = originalNumberFormat as any;
@@ -135,16 +176,12 @@ export function applyTableCalculation(
         }
 
         case 'pct_diff_from_prev': {
-            transformedData = data.map((row, idx) => {
-                if (!hasSelectedBaseline && idx === 0) {
-                    return { ...row, [targetKey]: 0 };
-                }
-                const current = Number(row[yKey]) || 0;
-                const baseline = hasSelectedBaseline
-                    ? referenceBaseline!
-                    : Number(data[idx - 1][yKey]) || 0;
-                const pctChange = baseline !== 0 ? ((current - baseline) / baseline) * 100 : 0;
-                return { ...row, [targetKey]: pctChange };
+            const places = hasSelectedBaseline ? [] : seriesOf(data, yKey, context);
+            transformedData = data.map((row, i) => {
+                const current = numberOrNull(row[yKey]);
+                // The first period has nothing before it: no change, rather than a change of 0.
+                const baseline = hasSelectedBaseline ? referenceBaseline! : places[i].at > 0 ? places[i].values[places[i].at - 1] : null;
+                return { ...row, [targetKey]: current === null || baseline === null ? null : baseline === 0 ? null : ((current - baseline) / Math.abs(baseline)) * 100 };
             });
             yLabel = hasSelectedBaseline
                 ? `% Change vs ${selectedBaselineLabel} (${originalYLabel})`
@@ -154,15 +191,12 @@ export function applyTableCalculation(
         }
 
         case 'diff_from_prev': {
-            transformedData = data.map((row, idx) => {
-                if (!hasSelectedBaseline && idx === 0) {
-                    return { ...row, [targetKey]: 0 };
-                }
-                const current = Number(row[yKey]) || 0;
-                const baseline = hasSelectedBaseline
-                    ? referenceBaseline!
-                    : Number(data[idx - 1][yKey]) || 0;
-                return { ...row, [targetKey]: current - baseline };
+            const places = hasSelectedBaseline ? [] : seriesOf(data, yKey, context);
+            transformedData = data.map((row, i) => {
+                const current = numberOrNull(row[yKey]);
+                // The first period has nothing before it: no change, rather than a change of 0.
+                const baseline = hasSelectedBaseline ? referenceBaseline! : places[i].at > 0 ? places[i].values[places[i].at - 1] : null;
+                return { ...row, [targetKey]: current === null || baseline === null ? null : current - baseline };
             });
             yLabel = hasSelectedBaseline
                 ? `Difference vs ${selectedBaselineLabel} (${originalYLabel})`
@@ -172,12 +206,9 @@ export function applyTableCalculation(
         }
 
         case 'percentile': {
-            const sorted = data.map(row => Number(row[yKey]) || 0).sort((a, b) => a - b);
             transformedData = data.map(row => {
-                const value = Number(row[yKey]) || 0;
-                const rank = sorted.filter(v => v <= value).length;
-                const percentile = (rank / sorted.length) * 100;
-                return { ...row, [targetKey]: percentile };
+                const value = numberOrNull(row[yKey]);
+                return { ...row, [targetKey]: value === null ? null : (everyValue.filter(other => other <= value).length / everyValue.length) * 100 };
             });
             yLabel = `Percentile of ${originalYLabel}`;
             suggestedNumberFormat = 'percent';
@@ -323,7 +354,9 @@ export function applyMultipleCalculations(
     originalYLabel: string,
     originalNumberFormat: string = 'raw',
     movingAvgWindow: number = 3,
-    comparison?: TableCalculationComparison
+    comparison?: TableCalculationComparison,
+    context?: CalculationContext,
+    limitedTo?: number,
 ): { transformedData: any[]; columns: CalculatedColumn[] } {
     // Filter out 'none'
     const activeCalcs = calculations.filter(c => c !== 'none');
@@ -345,7 +378,9 @@ export function applyMultipleCalculations(
             originalNumberFormat,
             outputKey,
             movingAvgWindow,
-            comparison
+            comparison,
+            limitedTo,
+            context,
         );
 
         // Merge the calculated column into mergedData
@@ -360,4 +395,17 @@ export function applyMultipleCalculations(
     }
 
     return { transformedData: mergedData, columns };
+}
+
+
+const TIME_KEY = /^time_(day|week|month|quarter|year)$/;
+
+/** The calculation context of a Question Builder answer. */
+export function calculationContext(result: { xKey: string; allGroups?: any[]; config?: any }): CalculationContext {
+    const timeKey = TIME_KEY.test(result.xKey) ? result.xKey : undefined;
+    return {
+        allRows: result.allGroups, timeKey,
+        splitKeys: timeKey ? result.config?.secondaryDimensions || [] : [],
+        additive: [...['SUM', 'COUNT', 'COUNT_ALL'], 'COUNT_DISTINCT'].includes(String(result.config?.aggregation || 'SUM').toUpperCase()),
+    };
 }

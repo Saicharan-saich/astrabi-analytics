@@ -62,7 +62,7 @@ export function validatePlan(plan: QueryPlan): ValidationResult {
 
     // ── 6. GroupFilter references valid metric ───────────────────
     for (const gf of plan.filters.group) {
-        if (!metricIds.has(gf.metricId)) {
+        if (!gf.metric && !metricIds.has(gf.metricId)) {
             errors.push(`HAVING filter references unknown metric ID: "${gf.metricId}".`);
         }
     }

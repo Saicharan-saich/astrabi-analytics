@@ -5,7 +5,7 @@
  */
 import type { ColumnDefinition, Dataset } from '../types';
 import type { DashboardFilter } from '../store/useAppStore';
-import { getDates } from '../services/dateHelpers';
+import { isoWeekLabelUTC, getDates } from '../services/dateHelpers';
 import { resolveTimeRange } from '../services/resolveTimeRange';
 
 export type GrainKey = 'year' | 'quarter' | 'month' | 'week' | 'day';
@@ -146,10 +146,13 @@ const dateKey = (value: unknown): string => {
     return Number.isFinite(t) ? iso(new Date(t)) : '';
 };
 
+/** A cell as the answer groups it: blanks are "Unknown". */
+const groupLabel = (value: unknown): string => (value === null || value === undefined || value === '' ? 'unknown' : String(value).trim().toLowerCase());
+
 /** Does a row fall inside every target? */
 export function rowMatchesTargets(row: Record<string, any>, targets: ExploreTarget[]): boolean {
     return targets.every(target => {
-        if (target.kind === 'column') return String(row[target.column] ?? '').toLowerCase() === target.value.toLowerCase();
+        if (target.kind === 'column') return groupLabel(row[target.column]) === (target.value === '' ? 'unknown' : target.value.trim().toLowerCase());
         const key = dateKey(row[target.dateColumn]);
         return key !== '' && key >= target.from && key <= target.to;
     });
@@ -161,19 +164,11 @@ export function rowsForBuilderConfig(dataset: Dataset, config: any): Record<stri
     const filters: Record<string, string[]> = config?.filters || {};
     for (const [column, values] of Object.entries(filters)) {
         if (!Array.isArray(values) || values.length === 0) continue;
-        const allowed = new Set(values.map(v => String(v).toLowerCase()));
-        rows = rows.filter(row => allowed.has(String(row[column] ?? '').toLowerCase()));
+        const allowed = new Set(values.map(v => String(v).trim().toLowerCase()));
+        rows = rows.filter(row => allowed.has(groupLabel(row[column])));
     }
-    for (const mf of (config?.measureFilters || []) as Array<{ column: string; operator: string; value: number }>) {
-        rows = rows.filter(row => {
-            const n = Number(row[mf.column]);
-            if (!Number.isFinite(n)) return false;
-            switch (mf.operator) {
-                case '>': return n > mf.value; case '<': return n < mf.value; case '>=': return n >= mf.value;
-                case '<=': return n <= mf.value; case '!=': return n !== mf.value; default: return n === mf.value;
-            }
-        });
-    }
+    // Amount filters choose groups by their total, so they remove no rows: the rows
+    // behind a group are all of its rows, and add up to the figure shown.
     const dateColumn = primaryDateColumn(dataset);
     for (const df of (config?.dateFilters || []) as Array<{ column?: string; timeGrain: string; values: string[] }>) {
         const column = df.column || dateColumn;
@@ -190,6 +185,7 @@ export function rowsForBuilderConfig(dataset: Dataset, config: any): Record<stri
             if (df.timeGrain === 'year') return allowed.has(k.slice(0, 4));
             if (df.timeGrain === 'quarter') return allowed.has(`${k.slice(0, 4)}-Q${Math.ceil(Number(k.slice(5, 7)) / 3)}`);
             if (df.timeGrain === 'month') return allowed.has(k.slice(0, 7));
+            if (df.timeGrain === 'week') return allowed.has(isoWeekLabelUTC(new Date(`${k}T00:00:00Z`)));
             return allowed.has(k);
         });
     }

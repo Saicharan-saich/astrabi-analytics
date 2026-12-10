@@ -19,7 +19,7 @@ describe('analytics comparison baselines', () => {
         );
 
         expect(result.transformedData.map(row => row.sales)).toEqual([
-            0,
+            null, // nothing before the first one
             -66.66666666666666,
             -25,
             -66.66666666666666,
@@ -130,6 +130,6 @@ describe('analytics comparison baselines', () => {
             },
         );
 
-        expect(result.transformedData.map(row => row.sales)).toEqual([0, 0]);
+        expect(result.transformedData.map(row => row.sales)).toEqual([null, null]);
     });
 });

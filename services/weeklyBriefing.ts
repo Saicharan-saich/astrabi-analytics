@@ -300,7 +300,9 @@ export function buildBriefing(dataset: Dataset, today: Date = new Date()): Brief
     if (showCount) figures.push({ label: capital(units), value: Math.round(curCount).toLocaleString('en-GB'), change: changeText(curCount, usualCount), tone: toneFor(curCount, usualCount) });
     // Average per order: lines grouped by an order number, or one row per order.
     if (showCount && isMoney && curCount > 0 && usualCount > 0) {
-        const avgNow = cur / curCount, avgUsual = usualValue / usualCount;
+        // An order whose amount is blank is not an order of 0.
+        const priced = (list: Record<string, any>[]) => countOf(list.filter(r => toNumber(r[amount!.name]) !== null));
+        const avgNow = cur / (priced(current.rows) || curCount), avgUsual = usualValue / (mean(usual.map(p => priced(p.rows))) || usualCount);
         figures.push({ label: `Average per ${unit.word}`, value: friendlyNumber(avgNow, amount!.symbol), change: changeText(avgNow, avgUsual), tone: toneFor(avgNow, avgUsual, goodWhenUp) });
     }
 

@@ -74,6 +74,9 @@ export function dedupeRows(rows: Row[], idPattern: RegExp): DedupeResult {
 // Total and subtotal rows
 // ─────────────────────────────────────────────────────────────────────
 
+/** "Total", "Grand total", "Subtotal", "Total:": nothing but the word. These can repeat and still be totals. */
+const BARE_TOTAL = /^(grand\s+|sub[\s-]?|overall\s+)?totals?\s*:?$/;
+
 export interface TotalRowsResult {
     rows: Row[];
     removed: Row[];
@@ -91,7 +94,14 @@ export interface TotalRowsResult {
 export function removeTotalRows(rows: Row[]): TotalRowsResult {
     if (rows.length < 3) return { rows, removed: [], suspicious: [] };
     const columns = Object.keys(rows[0] || {});
-    const isTotalRow = rows.map(row => columns.some(c => typeof row[c] === 'string' && isTotalLabel(row[c])));
+    // "Total Care" on fifteen ordinary lines is a brand, not fifteen totals. A label
+    // that comes back, on rows as full as the rest, is never a total line.
+    const filled = (row: Row) => columns.filter(c => !isBlank(row[c])).length;
+    const usual = rows.map(filled).sort((a, b) => a - b)[Math.floor(rows.length / 2)];
+    const asFullAsTheRest = new Map<string, number>();
+    const labelsOf = (row: Row) => columns.filter(c => typeof row[c] === 'string' && isTotalLabel(row[c])).map(c => `${c}\u0001${String(row[c]).trim().toLowerCase()}`);
+    for (const row of rows) if (filled(row) >= usual) for (const label of labelsOf(row)) asFullAsTheRest.set(label, (asFullAsTheRest.get(label) || 0) + 1);
+    const isTotalRow = rows.map(row => labelsOf(row).some(label => !((asFullAsTheRest.get(label) || 0) >= 2 && !BARE_TOTAL.test(label.split('\u0001')[1]))));
     if (!isTotalRow.some(Boolean)) return { rows, removed: [], suspicious: [] };
 
     // Numeric columns: mostly parseable among non-total rows.

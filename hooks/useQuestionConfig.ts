@@ -205,15 +205,13 @@ export function useQuestionConfig(opts: UseQuestionConfigOptions): UseQuestionCo
         const actualKey = Object.keys(row0).find(k => k.toLowerCase() === columnName.toLowerCase()) || columnName;
 
         const uniqueValues = new Set<string>();
-        const maxRows = 10000;
-        const rowsToScan = dataset.rows.length > maxRows ? dataset.rows.slice(0, maxRows) : dataset.rows;
 
-        rowsToScan.forEach(row => {
+        dataset.rows.forEach(row => {
             const val = row[actualKey];
             if (val !== null && val !== undefined && val !== '') uniqueValues.add(String(val));
         });
 
-        const values = Array.from(uniqueValues).sort().slice(0, 100);
+        const values = Array.from(uniqueValues).sort();
         columnValuesCache.current[columnName] = values;
         return values;
     }, [dataset]);
@@ -229,11 +227,9 @@ export function useQuestionConfig(opts: UseQuestionConfigOptions): UseQuestionCo
         const row0 = dataset.rows[0];
         const actualKey = Object.keys(row0).find(k => k.toLowerCase() === columnName.toLowerCase()) || columnName;
         const uniqueValues = new Set<string>();
-        const maxRows = 10000;
-        const rowsToScan = dataset.rows.length > maxRows ? dataset.rows.slice(0, maxRows) : dataset.rows;
         const pad = (n: number) => n.toString().padStart(2, '0');
 
-        rowsToScan.forEach(row => {
+        dataset.rows.forEach(row => {
             const val = row[actualKey];
             if (!val || val === 'null' || val === 'undefined') return;
             const dateStr = String(val);

@@ -3,8 +3,8 @@ import { dateKeyOf } from '../utils/dateKey';
 import { CanonicalMapping, Dataset, DimDateRow, QuestionTemplate, QueryConfig } from "../types";
 import { buildQueryPlan, compileSQL, compileEnrichedSQL, executeQueryPlan, validatePlan, dimensionId } from './queryPlan';
 import type { EnrichedQuery, ComparisonConfig, TableCalculation } from './queryPlan';
-import { DateRange, pad, isoWeekLabel } from './dateHelpers';
-import { applyComparison } from './evaluation/comparisonEngine';
+import { DateRange, pad, isoWeekLabel, trailingWindowStart } from './dateHelpers';
+import { applyComparison, currentWindow } from './evaluation/comparisonEngine';
 import { executeViaDuckDB, isDuckDBReady, type DuckDBResult } from './duckdbEngine';
 import { round2 } from '../utils/numberSafety';
 
@@ -281,21 +281,21 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
 
             // 3. EXECUTE QUERY PLAN (WHERE → GROUP → AGG → HAVING → ORDER → LIMIT)
             const result = executeQueryPlan(plan, rows, dimDate);
+            if (result.undatedRows) plan._skipUndated = true;
 
             // 4. BUILD ENRICHED QUERY and COMPILE SQL
             // The enriched query wraps the base plan with comparison + table calc config.
             // compileEnrichedSQL produces CTEs + window functions that match JS logic.
             const enrichedComparison: ComparisonConfig | undefined = query.comparison ? (() => {
                 // Extract the resolved date range from the plan's time-tagged range filter
-                const timeRangeFilter = plan.filters.range.find((f: any) => f._isTimeFilter);
-                const dateRange = timeRangeFilter
-                    ? { start: timeRangeFilter.start!, end: timeRangeFilter.end! }
-                    : undefined;
+                const range = currentWindow(plan, dateColKey);
+                const dateRange = range && range !== 'gaps' ? range : undefined;
 
                 return {
                     type: query.comparison as 'previous_period' | 'same_period_last_year' | 'same_period_last_n',
                     offset: query.comparisonOffset,
                     grain: query.comparisonGrain,
+                    timeFilter: query.timeFilter,
                     dateRange,
                 };
             })() : undefined;
@@ -304,7 +304,7 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             const uiToSqlCalcMap: Record<string, import('./queryPlan').TableCalculation> = {
                 'percent_of_total': 'pct_of_total',
                 'rank_desc': 'rank',
-                'rank_asc': 'rank',
+                'rank_asc': 'rank_asc',
                 'running_total': 'running_total',
                 'moving_avg': 'moving_avg',
                 'pct_diff_from_prev': 'pct_change',
@@ -350,10 +350,10 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             let calculatedSql: string | undefined;
             if (enrichedCalcs.length > 0) {
                 const calcEnriched: EnrichedQuery = {
+                    // The calculated view shows this period only, so its SQL does too.
                     basePlan: plan,
-                    comparison: enrichedComparison,
                     calculations: enrichedCalcs,
-                    movingAvgWindow: 3,
+                    movingAvgWindow: query.movingAvgWindow || 3,
                 };
                 calculatedSql = compileEnrichedSQL(calcEnriched);
             }
@@ -371,23 +371,27 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             // Handles: previous_period, same_period_last_n, same_period_last_year
             // Works for both time and non-time (categorical) dimensions.
             // ═══════════════════════════════════════════════════════════════════
+            const notices: string[] = [];
+            let comparisonTotals: { now: number | null; before: number | null } | undefined;
+            let comparisonDates: { start: string; end: string } | undefined;
             if (query.comparison) {
-                applyComparison({
+                const outcome = applyComparison({
                     data,
                     plan,
-                    planDimKey,
                     planMetricKey,
                     comparison: query.comparison,
                     comparisonGrain: query.comparisonGrain,
                     comparisonOffset: query.comparisonOffset,
-                    isTimeDim: !!isTimeDim,
+                    timeFilter: query.timeFilter,
                     dateColKey,
                     dateExtractor: date,
-                    dates,
                     allRows: rows,
-                    dimDate,
                 });
+                notices.push(...outcome.notices);
+                comparisonTotals = outcome.totals;
+                comparisonDates = outcome.totals && outcome.window ? { start: outcome.window.start, end: outcome.window.end } : undefined;
             }
+            if (result.undatedRows) notices.push(`${result.undatedRows.toLocaleString('en-GB')} row${result.undatedRows === 1 ? ' has' : 's have'} no date, so ${result.undatedRows === 1 ? 'it is' : 'they are'} not on this timeline.`);
 
             // ─── Auto-axis detection for multi-metric ───
             // Premium heuristic: metrics from DIFFERENT unit families (currency
@@ -424,6 +428,11 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             return {
                 data, xKey: planDimKey || 'metric', yKey: planMetricKey,
                 yLabel: yLabelStr, sql,
+                ...(notices.length ? { notices } : {}),
+                ...(comparisonTotals ? { comparisonTotals } : {}),
+                ...(comparisonDates ? { comparisonDates } : {}),
+                overall: executeQueryPlan({ ...plan, dimensions: [], metrics: [plan.metrics[0]], orderBy: [], limit: undefined, filters: { ...plan.filters, group: [] } }, rows).data[0]?.[planMetricKey] ?? null,
+                ...(result.allGroups ? { allGroups: result.allGroups } : {}),
                 ...(calculatedSql ? { calculatedSql } : {}),
                 ...(secMetrics.length > 0 ? { secondaryYKeys: secMetrics, axisMode: finalAxisMode } : {})
             };
@@ -532,15 +541,13 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                 } else if (query.timeFilter === 'this_week') {
                     startStr = dates.monday;
                 } else if (query.timeFilter === 'last_7_days') {
-                    startStr = dates.last_7_days || formatDate(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 7)));
+                    startStr = trailingWindowStart(dates.today, 7, 'days');
                 } else if (query.timeFilter === 'this_month') {
                     startStr = dates.this_month_start;
                 } else if (query.timeFilter === 'last_30_days') {
-                    startStr = dates.last_30_days || formatDate(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 30)));
+                    startStr = trailingWindowStart(dates.today, 30, 'days');
                 } else if (query.timeFilter === 'last_90_days') {
-                    const d = new Date(today);
-                    d.setUTCDate(d.getUTCDate() - 90);
-                    startStr = formatDate(d);
+                    startStr = trailingWindowStart(dates.today, 90, 'days');
                 } else if (query.timeFilter === 'this_quarter') {
                     const qMonth = Math.floor(today.getUTCMonth() / 3) * 3;
                     const d = new Date(Date.UTC(today.getUTCFullYear(), qMonth, 1));
@@ -562,12 +569,7 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                         endStr = formatDate(new Date(Date.UTC(asOfYear - 1, 11, 31)));
                     } else {
                         // TRAILING MODE (default): rolling window from As-Of date
-                        const targetDate = new Date(today);
-                        if (unit === 'days') targetDate.setUTCDate(today.getUTCDate() - n);
-                        else if (unit === 'weeks') targetDate.setUTCDate(today.getUTCDate() - (n * 7));
-                        else if (unit === 'months') targetDate.setUTCMonth(today.getUTCMonth() - n);
-                        else if (unit === 'years') targetDate.setUTCFullYear(today.getUTCFullYear() - n);
-                        startStr = formatDate(targetDate);
+                        startStr = trailingWindowStart(dates.today, n, unit);
                     }
                 }
 
@@ -1277,11 +1279,9 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                         const d2 = new Date(`${dates.monday}T00:00:00Z`); d2.setUTCDate(d2.getUTCDate() - 1);
                         prevEnd = fmtD(d2);
                     } else if (query.timeFilter === 'last_7_days') {
-                        const s = new Date(today); s.setUTCDate(s.getUTCDate() - 7);
-                        currStart = fmtD(s); currEnd = dates.today;
-                        const ps = new Date(today); ps.setUTCDate(ps.getUTCDate() - 14);
-                        prevStart = fmtD(ps);
-                        const pe = new Date(today); pe.setUTCDate(pe.getUTCDate() - 8);
+                        currStart = trailingWindowStart(dates.today, 7, 'days'); currEnd = dates.today;
+                        prevStart = trailingWindowStart(dates.today, 14, 'days');
+                        const pe = new Date(today); pe.setUTCDate(pe.getUTCDate() - 7);
                         prevEnd = fmtD(pe);
                     } else if (query.timeFilter === 'this_month') {
                         currStart = dates.this_month_start; currEnd = dates.today;
@@ -1290,18 +1290,14 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                         const pe = new Date(`${dates.this_month_start}T00:00:00Z`); pe.setUTCDate(pe.getUTCDate() - 1);
                         prevEnd = fmtD(pe);
                     } else if (query.timeFilter === 'last_30_days') {
-                        const s = new Date(today); s.setUTCDate(s.getUTCDate() - 30);
-                        currStart = fmtD(s); currEnd = dates.today;
-                        const ps = new Date(today); ps.setUTCDate(ps.getUTCDate() - 60);
-                        prevStart = fmtD(ps);
-                        const pe = new Date(today); pe.setUTCDate(pe.getUTCDate() - 31);
+                        currStart = trailingWindowStart(dates.today, 30, 'days'); currEnd = dates.today;
+                        prevStart = trailingWindowStart(dates.today, 60, 'days');
+                        const pe = new Date(today); pe.setUTCDate(pe.getUTCDate() - 30);
                         prevEnd = fmtD(pe);
                     } else if (query.timeFilter === 'last_90_days') {
-                        const s = new Date(today); s.setUTCDate(s.getUTCDate() - 90);
-                        currStart = fmtD(s); currEnd = dates.today;
-                        const ps = new Date(today); ps.setUTCDate(ps.getUTCDate() - 180);
-                        prevStart = fmtD(ps);
-                        const pe = new Date(today); pe.setUTCDate(pe.getUTCDate() - 91);
+                        currStart = trailingWindowStart(dates.today, 90, 'days'); currEnd = dates.today;
+                        prevStart = trailingWindowStart(dates.today, 180, 'days');
+                        const pe = new Date(today); pe.setUTCDate(pe.getUTCDate() - 90);
                         prevEnd = fmtD(pe);
                     } else if (query.timeFilter === 'this_quarter') {
                         const qMonth = Math.floor(today.getUTCMonth() / 3) * 3;
@@ -1318,15 +1314,9 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                         if (lastNMatch) {
                             const n = parseInt(lastNMatch[1], 10);
                             const unit = lastNMatch[2];
-                            const s = new Date(today);
-                            const ps = new Date(today);
-                            if (unit === 'days') { s.setUTCDate(s.getUTCDate() - n); ps.setUTCDate(ps.getUTCDate() - n * 2); }
-                            else if (unit === 'weeks') { s.setUTCDate(s.getUTCDate() - n * 7); ps.setUTCDate(ps.getUTCDate() - n * 14); }
-                            else if (unit === 'months') { s.setUTCMonth(s.getUTCMonth() - n); ps.setUTCMonth(ps.getUTCMonth() - n * 2); }
-                            else if (unit === 'years') { s.setUTCFullYear(s.getUTCFullYear() - n); ps.setUTCFullYear(ps.getUTCFullYear() - n * 2); }
-                            currStart = fmtD(s); currEnd = dates.today;
-                            prevStart = fmtD(ps);
-                            const pe = new Date(s); pe.setUTCDate(pe.getUTCDate() - 1);
+                            currStart = trailingWindowStart(dates.today, n, unit); currEnd = dates.today;
+                            prevStart = trailingWindowStart(dates.today, n * 2, unit);
+                            const pe = new Date(`${currStart}T00:00:00Z`); pe.setUTCDate(pe.getUTCDate() - 1);
                             prevEnd = fmtD(pe);
                         }
                     }
@@ -1679,15 +1669,15 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                     }
                     if (tf === 'this_year') return { curr: `${dateCol} BETWEEN '${dates.year_start}' AND '${dates.today}'`, prev: '', currLabel: 'This Year', prevLabel: '' };
                     if (tf === 'last_7_days') {
-                        const start = fmt(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 7)));
+                        const start = trailingWindowStart(dates.today, 7, 'days');
                         return { curr: `${dateCol} BETWEEN '${start}' AND '${dates.today}'`, prev: '', currLabel: 'Last 7 Days', prevLabel: '' };
                     }
                     if (tf === 'last_30_days') {
-                        const start = fmt(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 30)));
+                        const start = trailingWindowStart(dates.today, 30, 'days');
                         return { curr: `${dateCol} BETWEEN '${start}' AND '${dates.today}'`, prev: '', currLabel: 'Last 30 Days', prevLabel: '' };
                     }
                     if (tf === 'last_90_days') {
-                        const start = fmt(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 90)));
+                        const start = trailingWindowStart(dates.today, 90, 'days');
                         return { curr: `${dateCol} BETWEEN '${start}' AND '${dates.today}'`, prev: '', currLabel: 'Last 90 Days', prevLabel: '' };
                     }
                     // Custom last_N_unit
@@ -1695,15 +1685,10 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                     if (lastNMatch) {
                         const n = parseInt(lastNMatch[1], 10);
                         const unit = lastNMatch[2];
-                        let startDate = new Date(today);
                         if (unit === 'cyears') {
                             return { curr: `${dateCol} BETWEEN '${fmt(new Date(Date.UTC(today.getUTCFullYear() - n, 0, 1)))}' AND '${fmt(new Date(Date.UTC(today.getUTCFullYear() - 1, 11, 31)))}'`, prev: '', currLabel: `Last ${n} Calendar Year(s)`, prevLabel: '' };
                         }
-                        if (unit === 'days') startDate.setUTCDate(today.getUTCDate() - n);
-                        else if (unit === 'weeks') startDate.setUTCDate(today.getUTCDate() - (n * 7));
-                        else if (unit === 'months') startDate.setUTCMonth(today.getUTCMonth() - n);
-                        else if (unit === 'years') startDate.setUTCFullYear(today.getUTCFullYear() - n);
-                        return { curr: `${dateCol} BETWEEN '${fmt(startDate)}' AND '${dates.today}'`, prev: '', currLabel: `Last ${n} ${unit}`, prevLabel: '' };
+                        return { curr: `${dateCol} BETWEEN '${trailingWindowStart(dates.today, n, unit)}' AND '${dates.today}'`, prev: '', currLabel: `Last ${n} ${unit}`, prevLabel: '' };
                     }
                     return null;
                 };

@@ -5,6 +5,7 @@ import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import { ChartFocus, FocusTable, FocusViewSwitch } from './ChartFocus';
 import { DashboardResultVisualization } from './DashboardResultVisualization';
+import { isBuilderQuestion } from '../services/dashboardRestore';
 import { effectiveDataLabelMode, toggleDataLabels } from '../utils/dataLabelVisibility';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
@@ -358,7 +359,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ dataset, onAddResult, onEd
   // analysis and Question Builder cards) are recomputed by the real engine,
   // so dashboard filters give the same numbers the question itself would.
   const isBuilderCard = (item: DashboardItem) => !item.result.aiSqlRefresh && !item.result.autoAnalysis
-    && !item.result.queryConfig?.aiSql && Boolean((item.result.queryConfig || item.result.config)?.questionId);
+    && !item.result.queryConfig?.aiSql && (Boolean((item.result.queryConfig || item.result.config)?.questionId) || isBuilderQuestion(item.result.queryConfig || item.result.config));
   const isSqlCard = (item: DashboardItem) => Boolean(item.result.aiSqlRefresh || item.result.autoAnalysis
     || item.result.queryConfig?.aiSql || (!item.result.queryConfig && item.result.sql)) || isBuilderCard(item);
   const usesSqlFilter = (item: DashboardItem) => dashboardFilters.length > 0 && !item.ignoreGlobalFilter
@@ -387,9 +388,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ dataset, onAddResult, onEd
           const refreshed = await rebuildDashboardItem(item, source, rows);
           if (!cancelled) setFilteredSqlCards(previous => ({ ...previous, [item.id]: { key, result: refreshed.result } }));
         } catch (error) {
-          // A Builder question the engine declines on the filtered rows (for
-          // example below its confidence gate) falls back to re-aggregating.
-          if (!cancelled) setFilteredSqlCards(previous => ({ ...previous, [item.id]: isBuilderCard(item) ? { key, fallback: true } : {
+          // Say so. Adding the rows up again here would drop the card's own filters,
+          // time range and splits, and show a different question under the same title.
+          if (!cancelled) setFilteredSqlCards(previous => ({ ...previous, [item.id]: {
             key, error: error instanceof Error ? error.message : 'Could not apply this filter to the saved query.',
           } }));
         }

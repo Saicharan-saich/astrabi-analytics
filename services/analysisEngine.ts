@@ -183,7 +183,7 @@ export const runAnalysis = async (dataset: Dataset, query: QueryConfig): Promise
 
     const {
         data, xKey, yKey, kpi, growth, sql: generatedSQL,
-        secondaryYKeys, axisMode,
+        secondaryYKeys, axisMode, notices: engineNotices, comparisonTotals, comparisonDates, allGroups, overall,
     } = evaluateLocally(activeQ as any, activeRows, mapping, dates, query, dataset.name, dataset.dimDate);
 
     // INJECT DATE FILTERS INTO SQL PREVIEW
@@ -253,6 +253,10 @@ export const runAnalysis = async (dataset: Dataset, query: QueryConfig): Promise
         vis: visuals as any,
         growth,
         ...(secondaryYKeys?.length ? { secondaryYKeys, axisMode } : {}),
+        ...(comparisonTotals ? { comparisonTotals } : {}),
+        ...(comparisonDates ? { comparisonDates } : {}),
+        ...(overall !== undefined ? { overall } : {}),
+        ...(allGroups ? { allGroups } : {}),
         // ── System Correction Directive: Confidence + Warnings ──
         confidence: 1.0,
         warnings: [],
@@ -363,6 +367,7 @@ export const runAnalysis = async (dataset: Dataset, query: QueryConfig): Promise
 
     analysisResult.confidence = Math.max(0, Math.min(1, confidence));
     analysisResult.warnings = resultWarnings;
+    if (engineNotices?.length) aggregationNotes.push(...engineNotices);
     if (aggregationNotes.length) analysisResult.notices = aggregationNotes;
 
     // ── Explainability ──

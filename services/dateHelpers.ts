@@ -28,6 +28,15 @@ export const isoWeekLabel = (date: Date): string => {
     return `${thursday.getFullYear()}-W${String(getISOWeek(date)).padStart(2, '0')}`;
 };
 
+/** The same label for a date held as UTC midnight, right in every time zone. */
+export const isoWeekLabelUTC = (date: Date): string => {
+    const thursday = new Date(date.valueOf());
+    thursday.setUTCDate(thursday.getUTCDate() - ((date.getUTCDay() + 6) % 7) + 3);
+    const year = thursday.getUTCFullYear();
+    const dayOfYear = Math.floor((Date.UTC(year, thursday.getUTCMonth(), thursday.getUTCDate()) - Date.UTC(year, 0, 1)) / 86_400_000);
+    return `${year}-W${pad(Math.floor(dayOfYear / 7) + 1)}`;
+};
+
 export const excelDateToJSDate = (serial: number) => {
     // Excel base date is Dec 30, 1899. 
     const utc_days = Math.floor(serial - 25569);
@@ -59,6 +68,26 @@ export interface DateRange {
     last_30_days: string;
     last_90_days?: string;
 }
+
+/**
+ * First day of a rolling window of N units that ends on, and includes, `today`:
+ * "last 90 days" is exactly 90 days, not 91. The same rule AI SQL uses
+ * (timeResolver.ts). Short months clamp to their last day rather than spilling over.
+ */
+export const trailingWindowStart = (today: string, n: number, unit: string): string => {
+    const d = new Date(`${today}T00:00:00Z`);
+    const months = unit === 'years' ? n * 12 : unit === 'quarters' ? n * 3 : unit === 'months' ? n : 0;
+    if (months) {
+        const day = d.getUTCDate();
+        d.setUTCDate(1);
+        d.setUTCMonth(d.getUTCMonth() - months);
+        d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+    } else {
+        d.setUTCDate(d.getUTCDate() - (unit === 'weeks' ? n * 7 : n));
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().split('T')[0];
+};
 
 export const getDates = (asOf: string): DateRange => {
     // Robust Date Math using UTC to avoid timezone shifts
@@ -127,7 +156,8 @@ export const getDates = (asOf: string): DateRange => {
         last_year_start: fmt(lastYearStart),
         last_year_today: fmt(lastYearToday),
         // Aliases for SQL generation
-        last_7_days: fmt(lastWeekToday),
-        last_30_days: fmt(subDays(today, 30))
+        last_7_days: trailingWindowStart(fmt(today), 7, 'days'),
+        last_30_days: trailingWindowStart(fmt(today), 30, 'days'),
+        last_90_days: trailingWindowStart(fmt(today), 90, 'days')
     };
 };
