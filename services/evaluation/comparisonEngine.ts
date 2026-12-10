@@ -476,35 +476,12 @@ function applyNonTimeComparison(
             prevEnd = `${priorYear}-${String(anchorDate.getUTCMonth() + 1).padStart(2, '0')}-${String(anchorDate.getUTCDate()).padStart(2, '0')}`;
         }
     } else {
-        // same_period_last_n
-        const compGrain2 = comparisonGrain || 'month';
-        const compOffset2 = comparisonOffset || 1;
-        const asOf = new Date(`${dates.today}T00:00:00Z`);
-        const fmt = (d: Date) => d.toISOString().split('T')[0];
-        if (compGrain2 === 'day') {
-            const end = new Date(asOf); end.setUTCDate(end.getUTCDate() - 1);
-            const start = new Date(asOf); start.setUTCDate(start.getUTCDate() - compOffset2);
-            prevStart = fmt(start); prevEnd = fmt(end);
-        } else if (compGrain2 === 'week') {
-            const dow = asOf.getUTCDay();
-            const monday = new Date(asOf); monday.setUTCDate(monday.getUTCDate() - ((dow + 6) % 7));
-            const end = new Date(monday); end.setUTCDate(end.getUTCDate() - 1);
-            const start = new Date(end); start.setUTCDate(start.getUTCDate() - (compOffset2 * 7) + 1);
-            prevStart = fmt(start); prevEnd = fmt(end);
-        } else if (compGrain2 === 'month') {
-            const endD2 = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), 0));
-            const startD2 = new Date(Date.UTC(endD2.getUTCFullYear(), endD2.getUTCMonth() - (compOffset2 - 1), 1));
-            prevStart = fmt(startD2); prevEnd = fmt(endD2);
-        } else if (compGrain2 === 'quarter') {
-            const curQ = Math.floor(asOf.getUTCMonth() / 3);
-            const endD2 = new Date(Date.UTC(asOf.getUTCFullYear(), curQ * 3, 0));
-            const startD2 = new Date(Date.UTC(endD2.getUTCFullYear(), endD2.getUTCMonth() + 1 - (compOffset2 * 3), 1));
-            prevStart = fmt(startD2); prevEnd = fmt(endD2);
-        } else {
-            const endD2 = new Date(Date.UTC(asOf.getUTCFullYear() - 1, 11, 31));
-            const startD2 = new Date(Date.UTC(asOf.getUTCFullYear() - compOffset2, 0, 1));
-            prevStart = fmt(startD2); prevEnd = fmt(endD2);
-        }
+        // same_period_last_n: the same window moved back N grains, exactly as the
+        // time-axis path and the compiled SQL do. (This quarter vs a year earlier
+        // is Oct–Nov vs Oct–Nov, never vs the whole of last year.)
+        const shifted = previousComparisonPeriod(timeFilterStart, timeFilterEnd, comparisonGrain || 'month', comparisonOffset || 1);
+        prevStart = shifted.start;
+        prevEnd = shifted.end;
     }
 
     // Filter raw rows for the comparison period and re-aggregate
