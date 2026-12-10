@@ -469,12 +469,13 @@ export function addRow(acc: Acc, metric: MetricDef, row: Record<string, any>): v
     const n = toNumber(row?.[metric.numerator!]);
     const den = metric.denominator || '__rows';
     if (den === '__rows') {
-        if (Number.isFinite(n)) acc.num += n;
-        acc.den += 1;
+        // An order whose amount is blank is not an order of 0.
+        if (Number.isFinite(n)) { acc.num += n; acc.den += 1; }
     } else if (den.startsWith('__nonnull:')) {
         if (Number.isFinite(n)) { acc.num += n; acc.den += 1; }
     } else if (den.startsWith('__distinct:')) {
-        if (Number.isFinite(n)) acc.num += n;
+        if (!Number.isFinite(n)) return;
+        acc.num += n;
         const id = row?.[den.slice('__distinct:'.length)];
         if (id !== null && id !== undefined && id !== '') acc.denIds!.add(String(id));
     } else {

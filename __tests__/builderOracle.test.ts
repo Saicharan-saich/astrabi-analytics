@@ -8,10 +8,11 @@ import { runAnalysis } from '../services/analysisEngine';
 import { generateDimDate } from '../services/dimDateGenerator';
 import { buildSemanticModel } from '../services/semanticModel';
 import { ColumnType, type Dataset } from '../types';
-import { AS_OF, bucket, expected, GRAINS, keyOf, type Config } from './helpers/builderOracle';
+import { aggregate, AS_OF, bucket, expected, GRAINS, keyOf, type Config } from './helpers/builderOracle';
 import { seeded, shopRows } from './helpers/builderData';
 import { createDuck, type DuckHandle } from './helpers/duckdbNode';
 import { calculatedResult } from '../utils/calculatedCard';
+import { resolveTargets, rowMatchesTargets, rowsForBuilderConfig } from '../utils/explore';
 import { rebuildDashboardItem } from '../services/dashboardRestore';
 import { checkAnswer } from '../services/answerCheck/answerCheck';
 
@@ -137,7 +138,7 @@ async function calculationDifferences(c: Config, calculation: string): Promise<s
         const recent = [at(i - 2), at(i - 1), at(i)].slice(Math.max(0, 2 - i)).filter((v): v is number => v !== null);
         const before = i > 0 ? at(i - 1) : null;
         const right: Record<string, number | null> = {
-            percent_of_total: value === null ? null : value / total * 100,
+            percent_of_total: value === null ? null : total ? value / total * 100 : 0,
             rank_desc: value === null ? null : 1 + everything.filter(v => v > value).length, rank_asc: value === null ? null : 1 + everything.filter(v => v < value).length,
             running_total: periods.slice(0, i + 1).reduce((sum, _, n) => sum + (at(n) ?? 0), 0),
             moving_avg: recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : null,
@@ -188,6 +189,23 @@ describe('Question Builder against an independent calculation', () => {
         }
         expect([...found].map(([what, f]) => `${f.n} × ${what}   e.g. ${JSON.stringify(f.example)}`)).toEqual([]);
     }, 300_000);
+
+    it('lists rows behind a figure that add up to it', () => {
+        const r = seeded(Number(process.env.ORACLE_SEED || 1) + 300);
+        const found: string[] = [];
+        for (let i = 0; i < 400; i++) {
+            const c = { ...question(r), limit: 0 } as Config;
+            if (!c.dimension) continue;
+            const dims = [c.dimension, ...(c.secondaryDimensions || [])];
+            const behind = rowsForBuilderConfig({ ...dataset, timeContext: { anchorDateColumn: 'order_date' } } as any, { ...c, asOfDate: AS_OF });
+            for (const [key, group] of [...expected(rows, { ...c, comparison: '' }).groups].slice(0, 4)) {
+                const [value, second] = key.split('\u0001');
+                const targets = resolveTargets(dataset, dims[0], { value, label: value, ...(dims[1] ? { seriesKey: dims[1], seriesValue: second } : {}) });
+                if (!close(aggregate(behind.filter(row => rowMatchesTargets(row, targets)), c.metric, c.aggregation), group.value)) { found.push(`${key} ${JSON.stringify(c)}`); break; }
+            }
+        }
+        expect(found).toEqual([]);
+    });
 
     it('gives a filtered or refreshed dashboard card the answer to its own question', async () => {
         const r = seeded(Number(process.env.ORACLE_SEED || 1) + 200);

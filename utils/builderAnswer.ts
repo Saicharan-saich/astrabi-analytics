@@ -148,7 +148,7 @@ export function describeComparison(result: AnalysisResult | undefined): string |
                     : calendar ? (wholeMonths && (calendar === 'month') ? 'the month before' : `the same days of the ${calendar} before`) : 'the period before';
     // Say which dates, so the figure can be found again.
     const day = (value: string, year: boolean) => new Date(`${value}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
-    const when = !dates ? '' : dates.start === dates.end ? ` (${day(dates.end, true)})` : ` (${day(dates.start, dates.start.slice(0, 4) !== dates.end.slice(0, 4))} to ${day(dates.end, true)})`;
+    const when = !dates ? '' : dates.start === dates.end ? `, ${day(dates.end, true)}` : `, ${day(dates.start, dates.start.slice(0, 4) !== dates.end.slice(0, 4))} to ${day(dates.end, true)}`;
     const change = before ? (now - before) / Math.abs(before) : null;
     const how = change === null ? '' : ` (${change >= 0 ? '+' : '−'}${Math.abs(change * 100).toFixed(1)}%)`;
     const lead = ({ AVG: 'On average', MEDIAN: 'Typically', MIN: 'Lowest overall', MAX: 'Highest overall', COUNT_DISTINCT: 'Different ones overall' } as Record<string, string>)[aggregation] || 'In total';

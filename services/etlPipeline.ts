@@ -951,6 +951,20 @@ function layer2_canonicalValuePrep(
     let nullTokenCount = 0;
     const trimCols = new Set<string>();
     const nullCols = new Set<string>();
+    // "NA" beside "EU" and "APAC" is North America (or Namibia beside "GB"), not a missing value.
+    const codeColumns = new Set(Object.keys(rows[0] || {}).filter(k => {
+        const others = new Set<string>();
+        let na = false;
+        for (const row of rows) {
+            const v = row[k];
+            if (v === null || v === undefined || String(v).trim() === '') continue;
+            const text = String(v).trim();
+            if (text === 'NA') { na = true; continue; }
+            if (!/^[A-Z]{2,5}$/.test(text)) return false;
+            others.add(text);
+        }
+        return na && others.size >= 2;
+    }));
 
     rows = rows.map(row => {
         const nr: any = {};
@@ -964,7 +978,7 @@ function layer2_canonicalValuePrep(
                 if (trimmed !== v) { trimCount++; trimCols.add(k); }
                 v = trimmed;
                 // Null token check (on lowered version, but keep original)
-                if (v !== '' && NULL_TOKENS.has(v.toLowerCase())) {
+                if (v !== '' && NULL_TOKENS.has(v.toLowerCase()) && !(v === 'NA' && codeColumns.has(k))) {
                     v = null;
                     nullTokenCount++;
                     nullCols.add(k);

@@ -8,6 +8,8 @@ import { AlertRule, AlertEvent, AlertCondition, AlertTimeRange, Dataset, Aggrega
 import { buildQueryPlan, UIQueryConfig } from './queryPlan/buildQueryPlan';
 import { executeQueryPlan } from './queryPlan/executeQueryPlan';
 import { getDates } from './dateHelpers';
+import { comparisonWindow } from './comparisonPeriod';
+import { resolveTimeRange } from './resolveTimeRange';
 import { pruneRowsForQuery } from './queryPruner';
 
 // ── TIME RANGE RESOLVER ──────────────────────────────────────────
@@ -26,18 +28,9 @@ function resolveAlertTimeFilter(range: AlertTimeRange): string {
     }
 }
 
-// For trend alerts: shift the time range to the comparison period
-function resolveTrendComparisonTimeFilter(
-    period: 'previous_day' | 'previous_week' | 'previous_month' | 'previous_quarter'
-): string {
-    switch (period) {
-        case 'previous_day': return 'yesterday';
-        case 'previous_week': return 'last_7_days';
-        case 'previous_month': return 'last_30_days';
-        case 'previous_quarter': return 'last_90_days';
-        default: return 'last_30_days';
-    }
-}
+// For trend alerts: the alert's own dates, moved back. ("The last 30 days" stood in
+// for "last month", which overlaps this month and reported a drop early in every one.)
+const PERIOD_GRAIN = { previous_day: 'day', previous_week: 'week', previous_month: 'month', previous_quarter: 'quarter' } as const;
 
 // ── ALERT → QUERY CONFIG ────────────────────────────────────────
 // Converts an AlertRule into a UIQueryConfig that buildQueryPlan understands
@@ -120,6 +113,12 @@ function buildTrendMessage(rule: AlertRule, currentValue: number, previousValue:
     return `${agg} ${metricName} ${direction} by ${Math.abs(changePct).toFixed(1)}% vs ${periodLabel} — ${formatValue(previousValue)} → ${formatValue(currentValue)}`;
 }
 
+/** No matching rows is 0 for a total or count ("sales today fell below £100" must fire), and no answer for an average. */
+function valueOf(value: unknown, aggregation: string): number | null {
+    if (value === null || value === undefined) return ['SUM', 'COUNT', 'COUNT_DISTINCT'].includes(String(aggregation).toUpperCase()) ? 0 : null;
+    return Number.isFinite(Number(value)) ? Number(value) : null;
+}
+
 // ── SINGLE RULE EVALUATOR ───────────────────────────────────────
 
 export async function evaluateAlertRule(
@@ -148,7 +147,11 @@ export async function evaluateAlertRule(
         const effectiveAggregation = rule.aggregation;
 
         // Build QueryPlan
-        const config = buildAlertQueryConfig({ ...rule, aggregation: effectiveAggregation });
+        // "Sales fell against last month" over all time means this month against last month.
+        const ownPeriod = rule.condition.type === 'trend' && rule.timeRange.type === 'all_time'
+            ? { previous_day: 'today', previous_week: 'this_week', previous_month: 'this_month', previous_quarter: 'this_quarter' }[rule.condition.comparisonPeriod] : undefined;
+        const timeFilter = ownPeriod || resolveAlertTimeFilter(rule.timeRange);
+        const config = buildAlertQueryConfig({ ...rule, aggregation: effectiveAggregation }, timeFilter);
         const plan = buildQueryPlan(config, dateCol, dates, dataset.name);
 
         // ── QUERY PRUNING (dimension-table dedup) ────────────────
@@ -167,13 +170,11 @@ export async function evaluateAlertRule(
 
         const result = executeQueryPlan(plan, activeRows);
 
-        if (!result || !result.data || result.data.length === 0) return { event: null };
-
         // Extract the scalar metric value
         const metricAlias = plan.metrics[0]?.alias;
         if (!metricAlias) return { event: null };
-        const currentValue = Number(result.data[0][metricAlias]);
-        if (isNaN(currentValue)) return { event: null };
+        const currentValue = valueOf(result.data[0]?.[metricAlias], effectiveAggregation);
+        if (currentValue === null) return { event: null };
 
         // ── THRESHOLD evaluation ─────────────────────────────────
         if (rule.condition.type === 'threshold') {
@@ -198,16 +199,15 @@ export async function evaluateAlertRule(
 
         // ── TREND evaluation ─────────────────────────────────────
         if (rule.condition.type === 'trend') {
-            const prevTimeFilter = resolveTrendComparisonTimeFilter(rule.condition.comparisonPeriod);
-            const prevConfig = buildAlertQueryConfig(rule, prevTimeFilter);
-            const prevPlan = buildQueryPlan(prevConfig, dateCol, dates, dataset.name);
-            const prevResult = executeQueryPlan(prevPlan, dataset.rows);
-
-            if (!prevResult || !prevResult.data || prevResult.data.length === 0) return { currentValue, event: null };
-
-            const prevMetricAlias = prevPlan.metrics[0]?.alias;
-            const previousValue = Number(prevResult.data[0][prevMetricAlias || '']);
-            if (isNaN(previousValue) || previousValue === 0) return { currentValue, event: null };
+            const now = resolveTimeRange(timeFilter, dates);
+            if (!now || !dateCol) return { currentValue, event: null };
+            const before = comparisonWindow({ comparison: 'same_period_last_n', start: now.start, end: now.end, grain: PERIOD_GRAIN[rule.condition.comparisonPeriod] || 'month' });
+            const prevPlan = buildQueryPlan({
+                ...buildAlertQueryConfig(rule, 'all_time'),
+                dateFilters: [{ column: dateCol, timeGrain: 'day', values: [`${before.start}__${before.end}`] }],
+            }, dateCol, dates, dataset.name);
+            const previousValue = valueOf(executeQueryPlan(prevPlan, activeRows).data[0]?.[metricAlias], effectiveAggregation);
+            if (!previousValue) return { currentValue, event: null };
 
             const changePct = ((currentValue - previousValue) / Math.abs(previousValue)) * 100;
 

@@ -75,7 +75,13 @@ function headlineQuestion(sentence: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, onUpdateFormatting, onPin, initialConfig, editingItemId, onSaveBackToDashboard, onCancelEdit, onLiveRefresh, isLiveRefreshing, refreshSchedule, onScheduleChange, isActive = true, onReset }) => {
+export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset, formatting, onUpdateFormatting, onPin, initialConfig, editingItemId, onSaveBackToDashboard, onCancelEdit, onLiveRefresh, isLiveRefreshing, refreshSchedule, onScheduleChange, isActive = true, onReset }) => {
+    // With several date columns, "Date field" decides which one questions, warnings and
+    // row lists use. It used to change only what "today" means.
+    const [anchorColumn, setAnchorColumn] = useState<string>(sourceDataset.timeContext?.anchorDateColumn || '');
+    const dataset = useMemo(() => (!anchorColumn || !sourceDataset.timeContext || anchorColumn === sourceDataset.timeContext.anchorDateColumn
+        ? sourceDataset
+        : { ...sourceDataset, timeContext: { ...sourceDataset.timeContext, anchorDateColumn: anchorColumn } }), [sourceDataset, anchorColumn]);
     const workspaceRef = useRef<HTMLDivElement>(null);
     const [workspaceWidth, setWorkspaceWidth] = useState(() => typeof window === 'undefined' ? 1200 : window.innerWidth);
     const [preferredBuilderWidth, setPreferredBuilderWidth] = useState(() => {
@@ -229,9 +235,6 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
     };
 
     // anchor_date: defaults to MAX of the anchor date column (defaultAnchorDate)
-    const [anchorColumn, setAnchorColumn] = useState<string>(
-        dataset.timeContext?.anchorDateColumn || ''
-    );
     const [asOfDate, setAsOfDate] = useState<string>(
         dataset.timeContext?.defaultAnchorDate || dataset.timeContext?.maxDate || ''
     );
@@ -239,7 +242,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
 
     // Recompute when dataset changes
     React.useEffect(() => {
-        const tc = dataset.timeContext;
+        const tc = sourceDataset.timeContext;
         if (tc) {
             setAnchorColumn(tc.anchorDateColumn || '');
             setAsOfDate(tc.defaultAnchorDate || tc.maxDate || '');
@@ -253,7 +256,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
 
     // Dedicated effect: sync asOfDate when ETL populates timeContext (async)
     React.useEffect(() => {
-        const tc = dataset.timeContext;
+        const tc = sourceDataset.timeContext;
         if (tc && !isUserOverride) {
             const newDate = tc.defaultAnchorDate || tc.maxDate || '';
             if (newDate) {
@@ -261,7 +264,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                 setAsOfDate(newDate);
             }
         }
-    }, [dataset.timeContext]);
+    }, [sourceDataset.timeContext]);
 
     // Reset ignores the configuration that was active at that moment. Any
     // later navigation into Builder (AI SQL, Quick Insights or dashboard edit)
@@ -359,6 +362,25 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         if (maxForCol && !isUserOverride) setAsOfDate(maxForCol);
     };
 
+    // A new "as of" date or date field is a new question: work the answer out again.
+    const datesRef = useRef(`${asOfDate}|${anchorColumn}`);
+    React.useEffect(() => {
+        const dates = `${asOfDate}|${anchorColumn}`;
+        if (dates === datesRef.current) return;
+        datesRef.current = dates;
+        if (lastRunConfig) void handleRun(lastRunConfig, { recordHistory: false });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [asOfDate, anchorColumn]);
+
+    // A card saved with its own "as of" date or date field opens with them.
+    React.useEffect(() => {
+        if (!editingItemId || !initialConfig) return;
+        const column = initialConfig.semanticRoles?.order_date;
+        if (column && sourceDataset.columns.some(c => c.name === column)) setAnchorColumn(column);
+        if (initialConfig.asOfDateFixed && initialConfig.asOfDate) { setAsOfDate(initialConfig.asOfDate); setIsUserOverride(true); }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editingItemId]);
+
     /** With several date columns, "Date field" decides which one the question groups and filters by, not only today's date. */
     const questionDates = () => ({
         ...(anchorColumn && Object.keys(dataset.timeContext?.dateColumnMaxDates || {}).length > 1 ? { semanticRoles: { order_date: anchorColumn } } : {}),
@@ -387,7 +409,8 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         asOfDate: asOfDate,
         comparison: ('comparison' in config) ? (config.comparison || '') : (result?.config?.comparison || ''),
         comparisonMode: config.comparisonMode || result?.config?.comparisonMode,
-        comparisonGrain: ('comparisonGrain' in config) ? config.comparisonGrain : (result?.config?.comparisonGrain),
+        comparisonGrain: (('comparisonGrain' in config) ? config.comparisonGrain : (result?.config?.comparisonGrain))
+            || ({ this_week: 'week', this_month: 'month', this_quarter: 'quarter', this_year: 'year' } as Record<string, string>)[config.timeFilter],
         comparisonOffset: ('comparisonOffset' in config) ? config.comparisonOffset : (result?.config?.comparisonOffset),
         ...(config.secondaryMetrics?.length > 0 ? { secondaryMetrics: config.secondaryMetrics, axisMode: config.axisMode || 'auto', secondaryMetricVisuals: config.secondaryMetricVisuals || {}, secondaryMetricAggregations: config.secondaryMetricAggregations || {} } : {}),
         ...(config.secondaryDimensions?.length > 0 ? { secondaryDimensions: config.secondaryDimensions } : {}),
@@ -638,7 +661,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         if (!result || !lastRunConfig) return;
         const targets = resolveTargets(dataset, lastRunConfig.dimension, selection);
         if (targets.length === 0) return;
-        const scope = rowsForBuilderConfig(dataset, lastRunConfig).filter(row => rowMatchesTargets(row, targets));
+        const scope = rowsForBuilderConfig(dataset, { ...lastRunConfig, asOfDate }).filter(row => rowMatchesTargets(row, targets));
         setExplore({ selection, targets, options: drillOptions(dataset, lastRunConfig, targets), rowCount: scope.length });
     }, [result, lastRunConfig, dataset]);
 
@@ -665,7 +688,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                 onSelect: () => setRowsView({
                     title: `Rows behind ${title}`,
                     conditions: targets.map(describeTarget),
-                    rows: rowsForBuilderConfig(dataset, lastRunConfig).filter(row => rowMatchesTargets(row, targets)),
+                    rows: rowsForBuilderConfig(dataset, { ...lastRunConfig, asOfDate }).filter(row => rowMatchesTargets(row, targets)),
                 }),
             },
         ];
