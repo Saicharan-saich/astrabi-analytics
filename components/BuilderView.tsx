@@ -5,6 +5,8 @@ import { QuestionBuilder } from './QuestionBuilder';
 import { QuerySelect } from './QuerySelect';
 import { ChartVisualization } from './ChartVisualization';
 import { SmallMultiplesGrid } from './SmallMultiplesGrid';
+import { MeasurePanels } from './MeasurePanels';
+import { resultTableColumns } from '../utils/resultTable';
 import { resolveDimensionVisualization } from '../utils/dimensionVisualization';
 import { effectiveDataLabelMode, toggleDataLabels } from '../utils/dataLabelVisibility';
 import { AnalysisResult, Dataset, QueryConfig, FormattingConfig, AggregationType, TimeGrain, AnalysisType, ColumnType, RefreshSchedule } from '../types';
@@ -704,6 +706,9 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         return { data: transformedData, columns };
     }, [result, formatting?.tableCalculations, formatting?.tableCalculationComparison, formatting?.numberFormat, formatting?.movingAvgWindow]);
 
+    /** Every column the question asked for. Calculated views strip the comparison, so read what is left. */
+    const dataColumns = useMemo(() => result ? resultTableColumns({ ...result, data: tableData.data }) : [], [result, tableData]);
+
     const handleTableCalculationToggle = useCallback((calc: TableCalculation, isSelected: boolean) => {
         if (!formatting || !onUpdateFormatting) return;
         const current = formatting.tableCalculations || [];
@@ -763,7 +768,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
     const effectiveSavedSession = freshSession ? null : savedSession;
     const activeBuilderConfig = undoRestoreConfig || effectiveInitialConfig || effectiveSavedSession?.config || {};
     const dimensionLayout = useMemo(() => result
-        ? resolveDimensionVisualization(result.data, result.xKey, result.yKey, result.config, forceGridMode)
+        ? resolveDimensionVisualization(result.data, result.xKey, result.yKey, result.config, forceGridMode, result.secondaryYKeys)
         : null,
     [result, forceGridMode]);
 
@@ -1324,6 +1329,32 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                             />
                                         );
                                     }
+                                    if (dimensionLayout?.measureKeys) {
+                                        return (
+                                            <MeasurePanels
+                                                measureKeys={dimensionLayout.measureKeys}
+                                                facetKey={dimensionLayout.useGrid ? dimensionLayout.facetKey : undefined}
+                                                data={dimensionLayout.rows}
+                                                config={result.config}
+                                                xKey={result.xKey}
+                                                seriesKey={dimensionLayout.seriesKey}
+                                                chartType={chartType}
+                                                onPointSelect={handlePointSelect}
+                                                formatting={{ ...formatting, tableCalculations: [] }}
+                                                controls={{
+                                                    onChartTypeChange: chooseChartType,
+                                                    onToggleFormat: onUpdateFormatting ? () => setIsFormatPanelOpen(!isFormatPanelOpen) : undefined,
+                                                    isFormatOpen: isFormatPanelOpen,
+                                                    onToggleAnalytics: onUpdateFormatting ? () => setIsAnalyticsPanelOpen(!isAnalyticsPanelOpen) : undefined,
+                                                    isAnalyticsOpen: isAnalyticsPanelOpen,
+                                                    onToggleLabels: onUpdateFormatting && formatting ? () => onUpdateFormatting(toggleDataLabels(formatting)) : undefined,
+                                                    onAIInsight: () => setIsAIInsightOpen(!isAIInsightOpen),
+                                                    isAIInsightOpen,
+                                                    chartContainerRef,
+                                                }}
+                                            />
+                                        );
+                                    }
                                     if (dimensionLayout?.useGrid && dimensionLayout.facetKey) {
                                         return (
                                             <SmallMultiplesGrid
@@ -1552,8 +1583,9 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                     <table className="min-w-full divide-y divide-slate-200">
                                         <thead className="bg-slate-50 sticky top-0 z-10">
                                             <tr>
-                                                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">{result.xKey.replace(/_/g, ' ')}</th>
-                                                <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">{result.yKey.replace(/_/g, ' ')}</th>
+                                                {dataColumns.map(col => (
+                                                    <th key={col.key} className={`px-6 py-3 ${col.kind === 'group' ? 'text-left' : 'text-right'} text-xs font-medium text-slate-500 uppercase tracking-wider`}>{col.label}</th>
+                                                ))}
                                                 {tableData.columns.map(col => (
                                                     <th key={col.key} className="px-6 py-3 text-right text-xs font-bold text-emerald-600 uppercase tracking-wider bg-emerald-50/50 border-l border-emerald-100">{col.label}</th>
                                                 ))}
@@ -1562,8 +1594,9 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                         <tbody className="bg-white divide-y divide-slate-200">
                                             {tableData.data.map((row, i) => (
                                                 <tr key={i} className="hover:bg-indigo-50/30 transition-colors">
-                                                    <td className="px-6 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{String(row[result.xKey])}</td>
-                                                    <td className="px-6 py-3 text-sm text-slate-600 text-right whitespace-nowrap font-mono">{Number(row[result.yKey]).toLocaleString(undefined, { maximumFractionDigits: formatting?.decimals ?? 2 })}</td>
+                                                    {dataColumns.map(col => col.kind === 'group'
+                                                        ? <td key={col.key} className="px-6 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{String(row[col.key] ?? '')}</td>
+                                                        : <td key={col.key} className="px-6 py-3 text-sm text-slate-600 text-right whitespace-nowrap font-mono">{row[col.key] === undefined || row[col.key] === null ? '–' : `${Number(row[col.key]).toLocaleString(undefined, { maximumFractionDigits: formatting?.decimals ?? 2 })}${col.kind === 'percent' ? '%' : ''}`}</td>)}
                                                     {tableData.columns.map(col => {
                                                         const val = Number(row[col.key]) || 0;
                                                         const isNeg = val < 0;
