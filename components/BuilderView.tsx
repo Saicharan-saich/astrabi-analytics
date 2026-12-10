@@ -1121,7 +1121,8 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset
                                     };
                                 } else {
                                     // Pin the ORIGINAL view — preserve config (comparison, filters, etc.)
-                                    pinTitle = result.yLabel;
+                                    // The title says what the card covers: "…for this month, filtered to channel: Online".
+                                    pinTitle = lastRunConfig ? headlineQuestion(describeBuilderQuestion(lastRunConfig)) : result.yLabel;
                                     pinResult = {
                                         ...result,
                                         allGroups: undefined,
