@@ -9,7 +9,10 @@
  *     1–31, years 1900–2100.
  *   Wildly out of line: a one-off value more than 20 interquartile ranges
  *     beyond the middle half and more than 10× the typical size away from the
- *     middle (a typo like 342 among 0–16; never a repeated price point).
+ *     middle (a typo like 342 among 0–16; never a repeated price point), and
+ *     standing apart: at least 3× as far from the middle as the next value in.
+ *     Sales run up to their largest order gradually (900, then 994), so a big
+ *     but genuine order is never called impossible.
  *
  * Used by the cleaner (flagged for review, never changed) and by the answer
  * check (an answer that includes such a value says so, with the effect of
@@ -75,10 +78,26 @@ export function suspectValues(values: unknown[], column: string): SuspectValue[]
         const counts = new Map<number, number>();
         for (const n of nums) counts.set(n.v, (counts.get(n.v) || 0) + 1);
         const scale = Math.max(Math.abs(median), iqr);
+        // Where each side breaks away: walking outwards, the first far value at least
+        // 3× as far from the middle as the one before it. Everything past it stands apart.
+        const isFar = (v: number) => v > q3 + 20 * iqr || v < q1 - 20 * iqr;
+        const breakAway = (ordered: number[]) => {
+            for (let i = 1; i < ordered.length; i++) {
+                if (!isFar(ordered[i])) continue;
+                const before = Math.max(Math.abs(ordered[i - 1] - median), iqr);
+                if (Math.abs(ordered[i] - median) >= 3 * before) return ordered[i];
+            }
+            return null;
+        };
+        // Values already ruled out by meaning must not hide the gap.
+        const ruledOut = new Set(nums.filter(n => seen.has(n.row)).map(n => n.v));
+        const usable = sorted.filter(v => !ruledOut.has(v));
+        const high = breakAway(usable.filter(v => v >= median));
+        const low = breakAway(usable.filter(v => v <= median).reverse());
         for (const n of nums) {
             if (seen.has(n.row) || counts.get(n.v)! >= 3) continue;
-            const far = n.v > q3 + 20 * iqr || n.v < q1 - 20 * iqr;
-            if (far && Math.abs(n.v - median) > 10 * scale) out.push({ value: n.v, row: n.row, why: 'it is far outside every other value in the column' });
+            const standsApart = isFar(n.v) && ((high !== null && n.v >= high) || (low !== null && n.v <= low));
+            if (standsApart && Math.abs(n.v - median) > 10 * scale) out.push({ value: n.v, row: n.row, why: 'it is far outside every other value in the column' });
         }
     }
     return out;
