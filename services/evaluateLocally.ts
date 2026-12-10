@@ -4,7 +4,7 @@ import { CanonicalMapping, Dataset, DimDateRow, QuestionTemplate, QueryConfig } 
 import { buildQueryPlan, compileSQL, compileEnrichedSQL, executeQueryPlan, validatePlan, dimensionId } from './queryPlan';
 import type { EnrichedQuery, ComparisonConfig, TableCalculation } from './queryPlan';
 import { DateRange, pad, isoWeekLabel, trailingWindowStart } from './dateHelpers';
-import { applyComparison } from './evaluation/comparisonEngine';
+import { applyComparison, currentWindow } from './evaluation/comparisonEngine';
 import { executeViaDuckDB, isDuckDBReady, type DuckDBResult } from './duckdbEngine';
 import { round2 } from '../utils/numberSafety';
 
@@ -281,21 +281,21 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
 
             // 3. EXECUTE QUERY PLAN (WHERE → GROUP → AGG → HAVING → ORDER → LIMIT)
             const result = executeQueryPlan(plan, rows, dimDate);
+            if (result.undatedRows) plan._skipUndated = true;
 
             // 4. BUILD ENRICHED QUERY and COMPILE SQL
             // The enriched query wraps the base plan with comparison + table calc config.
             // compileEnrichedSQL produces CTEs + window functions that match JS logic.
             const enrichedComparison: ComparisonConfig | undefined = query.comparison ? (() => {
                 // Extract the resolved date range from the plan's time-tagged range filter
-                const timeRangeFilter = plan.filters.range.find((f: any) => f._isTimeFilter);
-                const dateRange = timeRangeFilter
-                    ? { start: timeRangeFilter.start!, end: timeRangeFilter.end! }
-                    : undefined;
+                const range = currentWindow(plan, dateColKey);
+                const dateRange = range && range !== 'gaps' ? range : undefined;
 
                 return {
                     type: query.comparison as 'previous_period' | 'same_period_last_year' | 'same_period_last_n',
                     offset: query.comparisonOffset,
                     grain: query.comparisonGrain,
+                    timeFilter: query.timeFilter,
                     dateRange,
                 };
             })() : undefined;
@@ -304,7 +304,7 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             const uiToSqlCalcMap: Record<string, import('./queryPlan').TableCalculation> = {
                 'percent_of_total': 'pct_of_total',
                 'rank_desc': 'rank',
-                'rank_asc': 'rank',
+                'rank_asc': 'rank_asc',
                 'running_total': 'running_total',
                 'moving_avg': 'moving_avg',
                 'pct_diff_from_prev': 'pct_change',
@@ -350,10 +350,10 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             let calculatedSql: string | undefined;
             if (enrichedCalcs.length > 0) {
                 const calcEnriched: EnrichedQuery = {
+                    // The calculated view shows this period only, so its SQL does too.
                     basePlan: plan,
-                    comparison: enrichedComparison,
                     calculations: enrichedCalcs,
-                    movingAvgWindow: 3,
+                    movingAvgWindow: query.movingAvgWindow || 3,
                 };
                 calculatedSql = compileEnrichedSQL(calcEnriched);
             }
@@ -371,23 +371,25 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             // Handles: previous_period, same_period_last_n, same_period_last_year
             // Works for both time and non-time (categorical) dimensions.
             // ═══════════════════════════════════════════════════════════════════
+            const notices: string[] = [];
+            let comparisonTotals: { now: number | null; before: number | null } | undefined;
             if (query.comparison) {
-                applyComparison({
+                const outcome = applyComparison({
                     data,
                     plan,
-                    planDimKey,
                     planMetricKey,
                     comparison: query.comparison,
                     comparisonGrain: query.comparisonGrain,
                     comparisonOffset: query.comparisonOffset,
-                    isTimeDim: !!isTimeDim,
+                    timeFilter: query.timeFilter,
                     dateColKey,
                     dateExtractor: date,
-                    dates,
                     allRows: rows,
-                    dimDate,
                 });
+                notices.push(...outcome.notices);
+                comparisonTotals = outcome.totals;
             }
+            if (result.undatedRows) notices.push(`${result.undatedRows.toLocaleString('en-GB')} row${result.undatedRows === 1 ? ' has' : 's have'} no date, so ${result.undatedRows === 1 ? 'it is' : 'they are'} not on this timeline.`);
 
             // ─── Auto-axis detection for multi-metric ───
             // Premium heuristic: metrics from DIFFERENT unit families (currency
@@ -424,6 +426,9 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             return {
                 data, xKey: planDimKey || 'metric', yKey: planMetricKey,
                 yLabel: yLabelStr, sql,
+                ...(notices.length ? { notices } : {}),
+                ...(comparisonTotals ? { comparisonTotals } : {}),
+                ...(result.allGroups ? { allGroups: result.allGroups } : {}),
                 ...(calculatedSql ? { calculatedSql } : {}),
                 ...(secMetrics.length > 0 ? { secondaryYKeys: secMetrics, axisMode: finalAxisMode } : {})
             };

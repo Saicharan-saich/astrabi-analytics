@@ -17,7 +17,8 @@ import {
     QueryPlan, Expression, Metric, Dimension, RowFilter, RangeFilter, DateFilter,
     GroupFilter, OrderBy, AggregationType, dimensionId, deriveResultSchema
 } from './types';
-import { pad, isoWeekLabel } from '../dateHelpers';
+import { pad, isoWeekLabelUTC } from '../dateHelpers';
+import { dateKeyOf } from '../../utils/dateKey';
 import type { DimDateRow } from '../../types';
 
 // ── HELPERS ──────────────────────────────────────────────────────
@@ -69,13 +70,13 @@ function extractDateStr(row: Record<string, any>, dateCol: string, dayFirst: boo
         }
     }
     // Try Date constructor
-    const d = new Date(s);
-    if (!isNaN(d.getTime())) return d.toISOString().replace('Z', '');
-    return '1970-01-01T00:00:00';
+    // The day as written, not shifted by the viewer's time zone.
+    const day = dateKeyOf(s);
+    return day ? `${day}T00:00:00` : '1970-01-01T00:00:00';
 }
 
 /** Format a date/datetime string into a time bucket key (matches SQL compiler output) */
-function formatTimeBucket(dateStr: string, grain: string): string {
+export function formatTimeBucket(dateStr: string, grain: string): string {
     // Parse full datetime — support 'YYYY-MM-DD', 'YYYY-MM-DDThh:mm:ss', 'YYYY-MM-DD hh:mm:ss'
     const cleaned = dateStr.replace('T', ' ').replace('Z', '');
     const datePart = cleaned.substring(0, 10);
@@ -102,12 +103,18 @@ function formatTimeBucket(dateStr: string, grain: string): string {
             return `${hr12} ${ampm}`;
         }
         case 'day': return `${y}-${pad(m)}-${pad(dy)}`;
-        case 'week': return isoWeekLabel(d);
+        case 'week': return isoWeekLabelUTC(d);
         case 'month': return `${y}-${pad(m)}`;
         case 'quarter': return `${y}-Q${Math.ceil(m / 3)}`;
         case 'year': return `${y}`;
         default: return dateStr;
     }
+}
+
+/** "2:05 PM" or "2 PM" as minutes since midnight. */
+function minutesOfDay(label: string): number {
+    const m = String(label).match(/^(\d{1,2})(?::(\d{2}))? (AM|PM)$/);
+    return m ? (Number(m[1]) % 12 + (m[3] === 'PM' ? 12 : 0)) * 60 + Number(m[2] || 0) : -1;
 }
 
 /** Evaluate a row-level expression against a data row */
@@ -151,10 +158,11 @@ interface MetricStats {
     max: number;
     first: number | null; // First non-null value (for NONE aggregation)
     distinct: Set<string>;
+    values: number[] | null; // Kept only for MEDIAN
 }
 
-function emptyStats(): MetricStats {
-    return { sum: 0, weightedSum: 0, weightSum: 0, nonNullCount: 0, numericCount: 0, countAll: 0, min: Infinity, max: -Infinity, first: null, distinct: new Set() };
+function emptyStats(metric?: Metric): MetricStats {
+    return { values: metric?.aggregation === 'MEDIAN' ? [] : null, sum: 0, weightedSum: 0, weightSum: 0, nonNullCount: 0, numericCount: 0, countAll: 0, min: Infinity, max: -Infinity, first: null, distinct: new Set() };
 }
 
 function accumulateStats(stats: MetricStats, rawValue: any, rawWeight?: any): void {
@@ -177,6 +185,7 @@ function accumulateStats(stats: MetricStats, rawValue: any, rawWeight?: any): vo
     if (isNaN(v)) return;
 
     stats.numericCount += 1;
+    stats.values?.push(v);
     stats.sum += v;
     if (rawWeight !== undefined) {
         const weight = parseNum(rawWeight);
@@ -190,20 +199,26 @@ function accumulateStats(stats: MetricStats, rawValue: any, rawWeight?: any): vo
     if (stats.first === null) stats.first = v; // Track first value for NONE
 }
 
-function resolveAggregation(stats: MetricStats, metric: Metric): number {
+/** An average, lowest or highest of no values is nothing, not 0. */
+function resolveAggregation(stats: MetricStats, metric: Metric): number | null {
     if (metric.aggregation === 'AVG' && metric.weightExpression) {
-        return stats.weightSum !== 0 ? stats.weightedSum / stats.weightSum : 0;
+        return stats.weightSum !== 0 ? stats.weightedSum / stats.weightSum : null;
     }
     const agg = metric.aggregation;
     switch (agg) {
         case 'SUM': return stats.sum;
-        case 'AVG': return stats.numericCount > 0 ? stats.sum / stats.numericCount : 0;
+        case 'AVG': return stats.numericCount > 0 ? stats.sum / stats.numericCount : null;
+        case 'MEDIAN': {
+            const sorted = [...(stats.values || [])].sort((a, b) => a - b);
+            const mid = Math.floor(sorted.length / 2);
+            return sorted.length ? (sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2) : null;
+        }
         case 'COUNT': return stats.nonNullCount;
         case 'COUNT_ALL': return stats.countAll;
         case 'COUNT_DISTINCT': return stats.distinct.size;
-        case 'MIN': return stats.min === Infinity ? 0 : stats.min;
-        case 'MAX': return stats.max === -Infinity ? 0 : stats.max;
-        case 'NONE': return stats.first !== null ? stats.first : 0; // Raw first value
+        case 'MIN': return stats.min === Infinity ? null : stats.min;
+        case 'MAX': return stats.max === -Infinity ? null : stats.max;
+        case 'NONE': return stats.first; // Raw first value
         default: return stats.sum;
     }
 }
@@ -216,7 +231,9 @@ function applyRowFilter(row: Record<string, any>, f: RowFilter): boolean {
 
     if (f.op === 'IN' || f.op === 'NOT_IN') {
         const allowed = Array.isArray(f.value) ? f.value : [f.value];
-        const cellStr = String(cellVal || '').toLowerCase().trim();
+        // 0 and false are values. A blank cell is the group shown as "Unknown".
+        const isBlank = cellVal === null || cellVal === undefined || cellVal === '';
+        const cellStr = isBlank ? 'unknown' : String(cellVal).toLowerCase().trim();
         const match = allowed.some(v => cellStr === String(v).toLowerCase().trim());
         return f.op === 'IN' ? match : !match;
     }
@@ -257,6 +274,10 @@ export interface ExecutionResult {
     xKey: string;
     yKey: string;
     secondaryYKeys?: string[];
+    /** Every group in order, when the limit left some out: shares and ranks are of all of them. */
+    allGroups?: Record<string, any>[];
+    /** Rows that match the filters but have no date, so a time axis cannot show them. */
+    undatedRows?: number;
 }
 
 export function executeQueryPlan(
@@ -326,7 +347,7 @@ export function executeQueryPlan(
     console.log(`[QueryPlan Engine] After WHERE: ${filtered.length} rows (from ${rows.length})`);
 
     // ── STEP 2: GROUP BY — Bucket rows by dimensions ─────────────
-    const groups = new Map<string, { metricStats: MetricStats[]; dimValues: Record<string, string> }>();
+    const groups = new Map<string, { metricStats: MetricStats[]; hidden?: MetricStats[]; dimValues: Record<string, string> }>();
 
     // Pre-populate time bucket groups from dim date spine (empty buckets)
     // Skip for sub-day grains (hour/minute) — dimDate only has daily entries
@@ -335,7 +356,12 @@ export function executeQueryPlan(
         ? (plan.dimensions.find(d => d.type === 'time_bucket') as Extract<Dimension, { type: 'time_bucket' }>).grain
         : null;
     const isSubDayGrain = timeBucketGrain === 'hour' || timeBucketGrain === 'minute';
-    if (hasTimeBucket && !isSubDayGrain && plan._emptyBucketMode === 'include' && dimDate && dimDate.length > 0) {
+    // A day with no rows really did total 0. It has no average, lowest or highest;
+    // with a second split there is no group to give the 0 to; and an amount filter
+    // keeps only groups that exist.
+    const zeroIsTrue = ['SUM', 'COUNT', 'COUNT_ALL', 'COUNT_DISTINCT'].includes(plan.metrics[0]?.aggregation);
+    if (hasTimeBucket && !isSubDayGrain && zeroIsTrue && plan.dimensions.length === 1 && plan.filters.group.length === 0
+        && plan._emptyBucketMode === 'include' && dimDate && dimDate.length > 0) {
         const timeDim = plan.dimensions.find(d => d.type === 'time_bucket') as Extract<Dimension, { type: 'time_bucket' }>;
         const grain = timeDim.grain;
         const dimAlias = timeDim.alias;
@@ -365,23 +391,28 @@ export function executeQueryPlan(
             const bucketKey = formatTimeBucket(dr.date_key, grain);
             if (!groups.has(bucketKey)) {
                 const dimValues: Record<string, string> = { [dimAlias]: bucketKey };
-                const metricStats = plan.metrics.map(() => emptyStats());
+                const metricStats = plan.metrics.map(emptyStats);
                 groups.set(bucketKey, { metricStats, dimValues });
             }
         }
         console.log(`[QueryPlan Engine] Pre-populated ${groups.size} ${grain} buckets from dim date spine`);
     }
 
+    const hiddenMetrics = plan.filters.group.map(f => f.metric);
+    let undatedRows = 0;
+
     // Group filtered rows
     for (const row of filtered) {
         // Build group key from all dimensions
         const dimValues: Record<string, string> = {};
         const keyParts: string[] = [];
+        let undated = false;
 
         for (const dim of plan.dimensions) {
             let val: string;
             if (dim.type === 'time_bucket') {
                 const dateStr = extractDateStr(row, effectiveDateCol, _dayFirst);
+                if (dateStr.startsWith('1970-01-01')) { undated = true; break; }
                 val = formatTimeBucket(dateStr, dim.grain);
                 dimValues[dim.alias] = val;
             } else {
@@ -394,14 +425,18 @@ export function executeQueryPlan(
             keyParts.push(val);
         }
 
+        // No date, no place on a time axis (never an invented January 1970).
+        if (undated) { undatedRows++; continue; }
+
         // No dimensions → single "Total" group
-        const groupKey = keyParts.length > 0 ? keyParts.join('|') : '__total__';
+        const groupKey = keyParts.length > 0 ? keyParts.join('\u0001') : '__total__';
 
         // Get or create group
         let group = groups.get(groupKey);
         if (!group) {
             group = {
-                metricStats: plan.metrics.map(() => emptyStats()),
+                metricStats: plan.metrics.map(emptyStats),
+                hidden: hiddenMetrics.map(emptyStats),
                 dimValues: plan.dimensions.length === 0 ? {} : dimValues,
             };
             groups.set(groupKey, group);
@@ -416,6 +451,8 @@ export function executeQueryPlan(
                 : undefined;
             accumulateStats(group.metricStats[i], rawValue, rawWeight);
         }
+        // Numbers an amount filter reads that are not on screen themselves.
+        hiddenMetrics.forEach((metric, i) => { if (metric) accumulateStats(group!.hidden![i], evaluateExpression(metric.expression, row)); });
     }
 
     console.log(`[QueryPlan Engine] After GROUP BY: ${groups.size} groups`);
@@ -423,6 +460,7 @@ export function executeQueryPlan(
     // ── STEP 3b: Resolve aggregated values ───────────────────────
     let data: Record<string, any>[] = [];
 
+    const amountsOf = new Map<Record<string, any>, (number | null)[]>();
     for (const [, group] of groups) {
         const row: Record<string, any> = {};
 
@@ -438,22 +476,26 @@ export function executeQueryPlan(
             row[metric.alias] = resolveAggregation(group.metricStats[i], metric);
         }
 
+        amountsOf.set(row, plan.filters.group.map((f, i) => f.metric
+            ? resolveAggregation(group.hidden![i], f.metric)
+            : row[plan.metrics.find(m => m.id === f.metricId)?.alias || '']));
         data.push(row);
     }
 
     // ── STEP 4: HAVING — Apply group filters ─────────────────────
     if (plan.filters.group.length > 0) {
         data = data.filter(row => {
-            return plan.filters.group.every(gf => {
-                const metric = plan.metrics.find(m => m.id === gf.metricId);
-                if (!metric) return true;
-                const val = Number(row[metric.alias]) || 0;
+            return plan.filters.group.every((gf, i) => {
+                const val = amountsOf.get(row)![i];
+                if (val === undefined) return true;
+                if (val === null) return false; // no values: neither above nor below
                 switch (gf.op) {
                     case '>': return val > gf.value;
                     case '<': return val < gf.value;
                     case '>=': return val >= gf.value;
                     case '<=': return val <= gf.value;
                     case '=': return val === gf.value;
+                    case '!=': return val !== gf.value;
                     default: return true;
                 }
             });
@@ -469,15 +511,22 @@ export function executeQueryPlan(
                 if (ob.type === 'metric') {
                     const metric = plan.metrics.find(m => m.id === ob.metricId);
                     if (metric) {
-                        valA = Number(a[metric.alias]) || 0;
-                        valB = Number(b[metric.alias]) || 0;
+                        valA = a[metric.alias];
+                        valB = b[metric.alias];
+                        // Groups with no value go last, whichever way it is sorted.
+                        if (valA === null || valB === null) {
+                            if (valA !== valB) return valA === null ? 1 : -1;
+                            continue;
+                        }
                     }
                 } else {
                     const dim = plan.dimensions.find(d => dimensionId(d) === ob.dimensionId);
                     if (dim) {
                         const id = dimensionId(dim);
-                        valA = a[id] || '';
-                        valB = b[id] || '';
+                        // 2 PM comes after 10 AM.
+                        const clock = dim.type === 'time_bucket' && (dim.grain === 'hour' || dim.grain === 'minute');
+                        valA = clock ? minutesOfDay(a[id]) : a[id] || '';
+                        valB = clock ? minutesOfDay(b[id]) : b[id] || '';
                     }
                 }
 
@@ -499,9 +548,8 @@ export function executeQueryPlan(
     }
 
     // ── STEP 6: LIMIT — Slice (AFTER sort) ───────────────────────
-    if (plan.limit && plan.limit > 0) {
-        data = data.slice(0, plan.limit);
-    }
+    const allGroups = plan.limit && plan.limit > 0 && data.length > plan.limit ? data : undefined;
+    if (allGroups) data = data.slice(0, plan.limit);
 
     // ── RESULT ───────────────────────────────────────────────────
     // xKey = first dimension's output ID (or 'metric' for scalar)
@@ -514,5 +562,5 @@ export function executeQueryPlan(
         ? plan.metrics.slice(1).map(m => m.alias)
         : undefined;
 
-    return { data, xKey, yKey, secondaryYKeys };
+    return { data, xKey, yKey, secondaryYKeys, ...(allGroups ? { allGroups } : {}), ...(undatedRows ? { undatedRows } : {}) };
 }

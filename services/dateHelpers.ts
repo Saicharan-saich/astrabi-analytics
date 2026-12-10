@@ -28,6 +28,15 @@ export const isoWeekLabel = (date: Date): string => {
     return `${thursday.getFullYear()}-W${String(getISOWeek(date)).padStart(2, '0')}`;
 };
 
+/** The same label for a date held as UTC midnight, right in every time zone. */
+export const isoWeekLabelUTC = (date: Date): string => {
+    const thursday = new Date(date.valueOf());
+    thursday.setUTCDate(thursday.getUTCDate() - ((date.getUTCDay() + 6) % 7) + 3);
+    const year = thursday.getUTCFullYear();
+    const dayOfYear = Math.floor((Date.UTC(year, thursday.getUTCMonth(), thursday.getUTCDate()) - Date.UTC(year, 0, 1)) / 86_400_000);
+    return `${year}-W${pad(Math.floor(dayOfYear / 7) + 1)}`;
+};
+
 export const excelDateToJSDate = (serial: number) => {
     // Excel base date is Dec 30, 1899. 
     const utc_days = Math.floor(serial - 25569);

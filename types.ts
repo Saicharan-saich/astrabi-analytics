@@ -728,6 +728,7 @@ export interface QueryConfig {
   metricWeightColumns?: Record<string, string>;
   secondaryDimensions?: string[]; // Additional grouping dimensions (e.g., ['region', 'category'])
   tableCalculations?: string[]; // Table calculations to apply post-aggregation (e.g., pct_change, diff_from_prev)
+  movingAvgWindow?: number; // Periods in a moving average (default 3)
 
   // Deterministic Engine
   questionId?: string;
@@ -761,6 +762,10 @@ export interface AnalysisResult {
   formatting?: FormattingConfig; // Per-item formatting (preserved when pinning)
   visualizationMode?: 'auto' | 'grid' | 'combined'; // Preserves a Builder facet/combined choice when pinned
   growth?: { diff: number; pct: number }; // Metadata for toggle
+  /** A comparison's two periods worked out as a whole, not added up from the groups shown. */
+  comparisonTotals?: { now: number | null; before: number | null };
+  /** Every group, when the answer lists only the top or bottom N (shares and ranks need them all). */
+  allGroups?: any[];
   secondaryYKeys?: string[]; // Additional metric keys in data rows (e.g., ['profit', 'quantity'])
   axisMode?: 'single' | 'dual' | 'blended'; // Recommended axis mode for multi-metric
   validation?: {

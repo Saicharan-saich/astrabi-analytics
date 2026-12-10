@@ -11,7 +11,7 @@ import {
 } from './types';
 import { escapeStringValue } from '../analysisValidator';
 import { dateRangePredicate } from './sqlPrimitives';
-import { previousComparisonPeriod } from '../comparisonPeriod';
+import { comparisonWindow } from '../comparisonPeriod';
 
 // ── HELPERS ──────────────────────────────────────────────────────
 
@@ -148,7 +148,10 @@ function compileRowFilter(f: RowFilter): string {
         const vals = Array.isArray(f.value)
             ? f.value.map(v => `'${escapeStringValue(String(v))}'`).join(', ')
             : `'${escapeStringValue(String(f.value))}'`;
-        return f.op === 'IN' ? `${col} IN (${vals})` : `${col} NOT IN (${vals})`;
+        // "Unknown" is how the app labels a blank cell, so picking it picks the blanks.
+        const values = (Array.isArray(f.value) ? f.value : [f.value]).map(v => String(v).trim().toLowerCase());
+        if (values.includes('unknown')) return f.op === 'IN' ? `(${col} IN (${vals}) OR ${col} IS NULL)` : `(${col} NOT IN (${vals}) AND ${col} IS NOT NULL)`;
+        return f.op === 'IN' ? `${col} IN (${vals})` : `(${col} NOT IN (${vals}) OR ${col} IS NULL)`;
     }
     // Scalar comparison
     const val = typeof f.value === 'string' ? `'${escapeStringValue(f.value)}'`
@@ -164,10 +167,11 @@ function compileRangeFilter(f: RangeFilter): string {
 }
 
 function compileGroupFilter(gf: GroupFilter, metrics: Metric[]): string {
-    const metric = metrics.find(m => m.id === gf.metricId);
+    const metric = gf.metric || metrics.find(m => m.id === gf.metricId);
     if (!metric) return '1=1';
     const aggExpr = compileMetricAggregation(metric);
-    return `${aggExpr} ${gf.op} ${gf.value}`;
+    // A total of blanks is 0 in the app, so it is here too.
+    return `${metric.aggregation === 'SUM' ? `COALESCE(${aggExpr}, 0)` : aggExpr} ${gf.op} ${gf.value}`;
 }
 
 function compileDateFilter(df: DateFilter): string {
@@ -201,6 +205,8 @@ function compileOrderBy(ob: OrderBy, plan: QueryPlan): string {
         // Use the metric alias for ORDER BY (guaranteed to exist in SELECT)
         const metric = plan.metrics.find(m => m.id === ob.metricId);
         if (metric) {
+            // Cutting to the lowest N: a total of blanks is 0 and takes its place among them.
+            if (plan.limit && metric.aggregation === 'SUM') return `COALESCE(${safeId(metric.alias)}, 0) ${ob.direction}`;
             return `${safeId(metric.alias)} ${ob.direction}`;
         }
     }
@@ -209,6 +215,8 @@ function compileOrderBy(ob: OrderBy, plan: QueryPlan): string {
         const dim = plan.dimensions.find(d => dimensionId(d) === ob.dimensionId);
         if (dim) {
             if (dim.type === 'column') return `${safeId(dim.column)} ${ob.direction}`;
+            // 2 PM comes after 10 AM: order by the clock, not by the label.
+            if (dim.grain === 'hour' || dim.grain === 'minute') return `STRPTIME(${safeId(dim.alias)}, '${dim.grain === 'hour' ? '%-I %p' : '%-I:%M %p'}') ${ob.direction}`;
             return `${safeId(dim.alias)} ${ob.direction}`;
         }
     }
@@ -219,7 +227,7 @@ function compileOrderBy(ob: OrderBy, plan: QueryPlan): string {
 // MAIN: compileSQL
 // ═══════════════════════════════════════════════════════════════════
 
-export function compileSQL(plan: QueryPlan): string {
+export function compileSQL(plan: QueryPlan, extraSelect: string[] = []): string {
     // ── Distribution / histogram (special shape) ─────────────────
     // Bins a numeric column into N buckets and counts rows per bucket.
     if (plan._distribution) {
@@ -257,7 +265,7 @@ export function compileSQL(plan: QueryPlan): string {
         selectCols.push(`${aggExpr} AS ${safeId(metric.alias)}`);
     }
 
-    parts.push(`SELECT ${selectCols.join(', ')}`);
+    parts.push(`SELECT ${[...selectCols, ...extraSelect].join(', ')}`);
 
     // ── FROM ─────────────────────────────────────────────────────
     // Use original source name (inside double quotes, any character is valid SQL)
@@ -286,6 +294,9 @@ export function compileSQL(plan: QueryPlan): string {
         const col = safeId(lf.column);
         whereClauses.push(`${col} ${lf.negate ? 'NOT LIKE' : 'LIKE'} '${escapeStringValue(lf.pattern)}'`);
     }
+    // Rows with no date have no place on a time axis.
+    const timeSource = plan.dimensions.find(d => d.type === 'time_bucket');
+    if (plan._skipUndated && timeSource?.type === 'time_bucket') whereClauses.push(`${safeId(timeSource.sourceColumn)} IS NOT NULL`);
     if (whereClauses.length > 0) {
         parts.push(`WHERE ${whereClauses.join(' AND ')}`);
     }
@@ -333,6 +344,104 @@ export function compileSQL(plan: QueryPlan): string {
     }
 
     return parts.join('\n');
+}
+
+/**
+ * This period next to an earlier one, by the same rules as the engine
+ * (evaluation/comparisonEngine): the earlier period keeps the filters and
+ * splits but not the limit or the amount filter; buckets are paired by their
+ * position in the two windows, so a day with no rows does not shift the rest.
+ */
+function compileComparison(plan: QueryPlan, comp: ComparisonConfig, finalOrderBy: string): string {
+    const metric = safeId(plan.metrics[0].alias);
+    const additive = ['SUM', 'COUNT', 'COUNT_ALL', 'COUNT_DISTINCT'].includes(plan.metrics[0].aggregation);
+    const now = plan.metrics[0].aggregation === 'SUM' ? `COALESCE(${metric}, 0)` : metric; // a total of blanks is 0
+    const time = plan.dimensions.find((d): d is Extract<Dimension, { type: 'time_bucket' }> => d.type === 'time_bucket');
+    const clock = time?.grain === 'hour' || time?.grain === 'minute';
+    const header = ['-- Postgres/DuckDB compatible'];
+    const limit = plan.limit && plan.limit > 0 ? `LIMIT ${Math.min(plan.limit, 10000)}` : '';
+    const dateKey = plan._dateColumnKey || 'date';
+    const onDate = (column: string) => column.toLowerCase().replace(/[_\s]+/g, '') === dateKey.toLowerCase().replace(/[_\s]+/g, '');
+    const unsorted: QueryPlan = { ...plan, orderBy: [], limit: undefined };
+    const splits = plan.dimensions.filter(d => d.type === 'column' || clock)
+        .map(d => safeId(dimensionId(d))).map(col => `COALESCE(CAST(c.${col} AS VARCHAR), '') = COALESCE(CAST(p.${col} AS VARCHAR), '')`);
+    const day = `MIN(CAST(${safeId(dateKey)} AS DATE))`;
+    const lit = (value: string) => `DATE '${escapeStringValue(value)}'`;
+    const base = `-- Comparison: ${comp.type}`;
+    /** How many buckets after the first one a date falls. Weeks start on Monday. */
+    const bucketsSince = (from: string, date: string): string => {
+        if (time?.grain !== 'week') return `DATE_DIFF('${time?.grain}', ${lit(from)}, ${date})`;
+        const monday = new Date(`${from}T00:00:00Z`);
+        monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+        return `CAST(FLOOR(DATE_DIFF('day', ${lit(monday.toISOString().slice(0, 10))}, ${date}) / 7) AS INTEGER)`;
+    };
+
+    if (comp.dateRange?.start && comp.dateRange?.end) {
+        const { start, end } = comp.dateRange;
+        const window = comparisonWindow({ comparison: comp.type, start, end, timeFilter: comp.timeFilter, grain: comp.grain, offset: comp.offset });
+        const previous: QueryPlan = {
+            ...unsorted, metrics: [plan.metrics[0]],
+            filters: {
+                row: plan.filters.row, group: [], date: plan.filters.date.filter(f => !onDate(f.column)),
+                range: [...plan.filters.range.filter(f => !f._isTimeFilter && !onDate(f.column)), { column: dateKey, start: window.start, end: window.end }],
+            },
+        };
+        const paired = Boolean(time && !clock);
+        const byDay = time?.grain === 'day' && window.months > 0;
+        const position = (from: string) => byDay
+            ? `DATE_DIFF('month', ${lit(from)}, ${day}) * 100 + EXTRACT(DAY FROM ${day}) AS "__position"`
+            : `${bucketsSince(from, day)} AS "__position"`;
+        const on = [...(paired ? ['c."__position" = p."__position"'] : []), ...splits];
+        // A day or bucket the earlier window does not have is blank, not 0.
+        const exists = !paired ? '' : byDay
+            ? `EXTRACT(DAY FROM CAST(c.${safeId(time!.alias)} AS DATE) - INTERVAL ${window.months} MONTH) = EXTRACT(DAY FROM CAST(c.${safeId(time!.alias)} AS DATE))`
+            : `c."__position" <= ${bucketsSince(window.start, lit(window.end))}`;
+        const value = additive ? `COALESCE(p.${metric}, 0)` : `p.${metric}`;
+        const earlier = exists ? `CASE WHEN ${exists} THEN ${value} END` : value;
+        return [
+            ...header, base,
+            `-- Current period:    ${start} to ${end}`,
+            `-- Comparison period: ${window.start} to ${window.end}`,
+            `WITH current_period AS (`, compileSQL(unsorted, paired ? [position(start)] : []), `),`,
+            `previous_base AS (`, compileSQL(previous, paired ? [position(window.start)] : []), `),`,
+            `paired AS (`,
+            `SELECT ${[...plan.dimensions.map(dimensionId), ...plan.metrics.map(m => m.alias)].map(col => `c.${safeId(col)}`).join(', ')}, ${earlier} AS "previous_value"`,
+            `FROM current_period c`,
+            `LEFT JOIN previous_base p ON ${on.length ? on.join(' AND ') : 'TRUE'}`,
+            `)`,
+            `SELECT *, (${now} - "previous_value") / NULLIF(ABS("previous_value"), 0) * 100 AS "growth_pct"`,
+            `FROM paired`,
+            finalOrderBy, limit,
+        ].filter(Boolean).join('\n');
+    }
+
+    // No time range: each bucket against an earlier bucket of the same size.
+    const size: Record<string, number> = { month: 1, quarter: 3, year: 12 };
+    const n = Math.max(1, comp.offset || 1);
+    let back = 0;
+    if (time && !clock) {
+        if (comp.type === 'previous_period') back = 1;
+        else {
+            const months = comp.type === 'same_period_last_year' ? 12 : (size[comp.grain || 'month'] || 0) * n;
+            const days = months ? 0 : (comp.grain === 'week' ? 7 : 1) * n;
+            if (size[time.grain]) back = months ? Math.max(1, months / size[time.grain]) : 1;
+            else if (days) back = time.grain === 'week' ? Math.max(1, days / 7) : days;
+        }
+    }
+    if (!back || !Number.isInteger(back)) return [...header, `${base}, worked out in the app (no time range picked)`, compileSQL(plan)].join('\n');
+    const value = additive ? `COALESCE(p.${metric}, 0)` : `p.${metric}`;
+    return [
+        ...header, base,
+        `WITH base AS (`, compileSQL(unsorted, [`${bucketsSince('1900-01-01', day)} AS "__position"`]), `),`,
+        `paired AS (`,
+        `SELECT ${[...plan.dimensions.map(dimensionId), ...plan.metrics.map(m => m.alias)].map(col => `c.${safeId(col)}`).join(', ')}, CASE WHEN c."__position" - ${back} >= (SELECT MIN("__position") FROM base) THEN ${value} END AS "previous_value"`,
+        `FROM base c`,
+        `LEFT JOIN base p ON ${[`p."__position" = c."__position" - ${back}`, ...splits].join(' AND ')}`,
+        `)`,
+        `SELECT *, (${now} - "previous_value") / NULLIF(ABS("previous_value"), 0) * 100 AS "growth_pct"`,
+        `FROM paired`,
+        finalOrderBy, limit,
+    ].filter(Boolean).join('\n');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -390,171 +499,7 @@ export function compileEnrichedSQL(enriched: EnrichedQuery): string {
         .replace(/\nLIMIT[^\n]*/i, '');
     ctes.push(`base AS (\n${baseSQLForCTE}\n)`);
 
-    // ── CTE: lagged (comparison) ─────────────────────────────────
-    if (hasComparison && enriched.comparison) {
-        const comp = enriched.comparison;
-
-        if (!timeDimAlias) {
-            // Categorical dimension — cannot use LAG window functions.
-            // Generate a UNION ALL query showing current period vs comparison period side by side.
-            const comp = enriched.comparison!;
-            const dateRange = comp.dateRange;
-
-            if (dateRange && dateRange.start && dateRange.end) {
-                // Calculate the comparison period date range
-                let prevStart: string, prevEnd: string;
-                if (comp.type === 'same_period_last_year') {
-                    const curStart = new Date(`${dateRange.start}T00:00:00Z`);
-                    const curEnd = new Date(`${dateRange.end}T00:00:00Z`);
-                    const ps = new Date(curStart); ps.setUTCFullYear(ps.getUTCFullYear() - 1);
-                    const pe = new Date(curEnd); pe.setUTCFullYear(pe.getUTCFullYear() - 1);
-                    prevStart = ps.toISOString().split('T')[0];
-                    prevEnd = pe.toISOString().split('T')[0];
-                } else {
-                    const previous = previousComparisonPeriod(
-                        dateRange.start,
-                        dateRange.end,
-                        comp.grain,
-                        comp.type === 'same_period_last_n' ? (comp.offset || 1) : 1,
-                    );
-                    prevStart = previous.start;
-                    prevEnd = previous.end;
-                }
-
-                // Build the categorical comparison SQL with a proper UNION ALL
-                const dateCol = plan._dateColumnKey || 'date';
-                const safeDate = safeId(dateCol);
-
-                // Strip the date range filter from baseSQL and re-add with explicit periods
-                const baseSQLNoOrder = baseSQL
-                    .replace(/\nORDER BY[^\n]*/i, '')
-                    .replace(/\nLIMIT[^\n]*/i, '');
-
-                const currentPredicate = dateRangePredicate(safeDate, dateRange.start, dateRange.end);
-                const previousPredicate = dateRangePredicate(safeDate, prevStart, prevEnd);
-                const previousSQL = baseSQLNoOrder.replace(currentPredicate, previousPredicate);
-                const catCompSQL = [
-                    `-- Postgres/DuckDB compatible`,
-                    `-- Categorical comparison: ${comp.type}`,
-                    `-- Current period:    ${dateRange.start} to ${dateRange.end}`,
-                    `-- Comparison period: ${prevStart} to ${prevEnd}`,
-                    ``,
-                    `WITH current_period AS (`,
-                    `${baseSQLNoOrder}`,
-                    `),`,
-                    ``,
-                    `previous_period AS (`,
-                    `${previousSQL}`,
-                    `)`,
-                    ``,
-                    `SELECT`,
-                    `  c.*,`,
-                    `  p.${metricAlias} AS "previous_value",`,
-                    `  ROUND((c.${metricAlias} - p.${metricAlias}) / NULLIF(ABS(p.${metricAlias}), 0) * 100, 2) AS "growth_pct"`,
-                    `FROM current_period c`,
-                    `LEFT JOIN previous_period p`,
-                    `  ON ${partitionCols.length ? partitionCols.map(col => `c.${col} = p.${col}`).join(' AND ') : 'TRUE'}`,
-                    finalOrderBy ? finalOrderBy : '',
-                ].filter(Boolean).join('\n');
-
-                return catCompSQL;
-            }
-
-            // Fallback: no date range available — show the base query with a note
-            return `-- Postgres/DuckDB compatible\n-- Note: Comparison (${comp.type}) applied client-side (no date range resolved)\n${baseSQL}`;
-        }
-
-        const windowSpec = `${partitionClause}${windowOrderClause}`;
-
-        if (comp.type === 'previous_period') {
-            // A time filter removes the prior bucket before LAG can see it. In
-            // that case compile a second source query outside the current filter
-            // and align its buckets positionally within each categorical group.
-            if (comp.dateRange?.start && comp.dateRange?.end) {
-                const previous = previousComparisonPeriod(
-                    comp.dateRange.start,
-                    comp.dateRange.end,
-                    comp.grain || timeDim!.grain,
-                    1,
-                );
-                const dateCol = safeId(plan._dateColumnKey || 'date');
-                const currentPredicate = dateRangePredicate(dateCol, comp.dateRange.start, comp.dateRange.end);
-                const previousPredicate = dateRangePredicate(dateCol, previous.start, previous.end);
-                const previousBaseSQL = baseSQLForCTE.replace(currentPredicate, previousPredicate);
-                const rowNumberPartition = partitionCols.length ? `PARTITION BY ${partitionCols.join(', ')} ` : '';
-                const joinParts = [
-                    'c."__comparison_row" = p."__comparison_row"',
-                    ...partitionCols.map(col => `c.${col} = p.${col}`),
-                ];
-
-                ctes.push(`previous_base AS (\n${previousBaseSQL}\n)`);
-                ctes.push(`current_numbered AS (\n    SELECT *, ROW_NUMBER() OVER (${rowNumberPartition}ORDER BY ${timeDimAlias} ASC) AS "__comparison_row"\n    FROM base\n)`);
-                ctes.push(`previous_numbered AS (\n    SELECT *, ROW_NUMBER() OVER (${rowNumberPartition}ORDER BY ${timeDimAlias} ASC) AS "__comparison_row"\n    FROM previous_base\n)`);
-                return [
-                    `WITH ${ctes.join(',\n')}`,
-                    `SELECT c.* EXCLUDE ("__comparison_row"),`,
-                    `       p.${metricAlias} AS "previous_value",`,
-                    `       (c.${metricAlias} - p.${metricAlias}) / NULLIF(ABS(p.${metricAlias}), 0) * 100 AS "growth_pct"`,
-                    `FROM current_numbered c`,
-                    `LEFT JOIN previous_numbered p ON ${joinParts.join(' AND ')}`,
-                    finalOrderBy,
-                ].filter(Boolean).join('\n');
-            }
-            ctes.push(`lagged AS (\n    SELECT *,\n        LAG(${metricAlias}) OVER (${windowSpec}) AS "previous_value"\n    FROM ${currentSource}\n)`);
-            currentSource = 'lagged';
-            selectExprs.length = 0;
-            selectExprs.push('*');
-            selectExprs.push(`(${metricAlias} - "previous_value") / NULLIF(ABS("previous_value"), 0) * 100 AS "growth_pct"`);
-        } else if (comp.type === 'same_period_last_n') {
-            const offset = comp.offset || 1;
-            ctes.push(`lagged AS (\n    SELECT *,\n        LAG(${metricAlias}, ${offset}) OVER (${windowSpec}) AS "previous_value"\n    FROM ${currentSource}\n)`);
-            currentSource = 'lagged';
-            selectExprs.length = 0;
-            selectExprs.push('*');
-            selectExprs.push(`(${metricAlias} - "previous_value") / NULLIF(ABS("previous_value"), 0) * 100 AS "growth_pct"`);
-        } else if (comp.type === 'same_period_last_year') {
-            // ═══════════════════════════════════════════════════════════
-            // SPLY: Same Period Last Year — Self-join with date shifting
-            // All grains use self-join (no LAG fallback) for correctness:
-            // - LAG(365) fails on leap years (366 days)
-            // - LAG(52) fails on 53-week years
-            // - Self-join with INTERVAL is always correct
-            // ═══════════════════════════════════════════════════════════
-            const grain = timeDim!.grain;
-
-            // Build the shift expression for the current row's time key
-            // This maps current period → previous year's equivalent period
-            let shiftExprC: string;
-
-            if (grain === 'year') {
-                // '2019' → '2018'
-                shiftExprC = `CAST(CAST(c.${timeDimAlias} AS INTEGER) - 1 AS TEXT)`;
-            } else if (grain === 'month') {
-                // '2019-03' → '2018-03' : shift year part, keep month
-                shiftExprC = `CONCAT(CAST(LEFT(c.${timeDimAlias}, 4)::INT - 1 AS TEXT), SUBSTRING(c.${timeDimAlias} FROM 5))`;
-            } else if (grain === 'quarter') {
-                // '2019-Q2' → '2018-Q2' : shift year part, keep quarter
-                shiftExprC = `CONCAT(CAST(LEFT(c.${timeDimAlias}, 4)::INT - 1 AS TEXT), SUBSTRING(c.${timeDimAlias} FROM 5))`;
-            } else if (grain === 'week') {
-                // '2019-W03' → '2018-W03' : shift year part, keep week number
-                shiftExprC = `CONCAT(CAST(LEFT(c.${timeDimAlias}, 4)::INT - 1 AS TEXT), SUBSTRING(c.${timeDimAlias} FROM 5))`;
-            } else {
-                // Day grain: '2019-03-15' → subtract exactly 1 year
-                // Uses date arithmetic: DATE - INTERVAL '1 year' handles leap years correctly
-                shiftExprC = `(c.${timeDimAlias}::DATE - INTERVAL '1 year')::DATE::TEXT`;
-            }
-
-            const partJoin = partitionCols.length > 0
-                ? ` AND ${partitionCols.map(pc => `c.${pc} = p.${pc}`).join(' AND ')}`
-                : '';
-
-            ctes.push(`lagged AS (\n    SELECT c.*, p.${metricAlias} AS "previous_value"\n    FROM ${currentSource} c\n    LEFT JOIN ${currentSource} p ON p.${timeDimAlias} = ${shiftExprC}${partJoin}\n)`);
-            currentSource = 'lagged';
-            selectExprs.length = 0;
-            selectExprs.push('*');
-            selectExprs.push(`(${metricAlias} - "previous_value") / NULLIF(ABS("previous_value"), 0) * 100 AS "growth_pct"`);
-        }
-    }
+    if (hasComparison && enriched.comparison) return compileComparison(plan, enriched.comparison, finalOrderBy);
 
     // ── CTE: enriched (table calculations) ───────────────────────
     if (hasCalcs && enriched.calculations && enriched.calculations.length > 0) {
@@ -567,15 +512,15 @@ export function compileEnrichedSQL(enriched: EnrichedQuery): string {
         for (const calc of calcs) {
             switch (calc) {
                 case 'running_total':
-                    if (windowSpec) {
+                    if (!windowSpec && planOrderClauses.length) {
+                        calcExprs.push(`SUM(${metricAlias}) OVER (ORDER BY ${planOrderClauses.join(', ')} ROWS UNBOUNDED PRECEDING) AS "running_total"`);
+                    } else if (windowSpec) {
                         calcExprs.push(`SUM(${metricAlias}) OVER (${windowSpec} ROWS UNBOUNDED PRECEDING) AS "running_total"`);
                     }
                     break;
                 case 'pct_of_total': {
-                    const overClause = partitionCols.length > 0
-                        ? `OVER (PARTITION BY ${partitionCols.join(', ')})`
-                        : 'OVER ()';
-                    calcExprs.push(`${metricAlias} / NULLIF(SUM(${metricAlias}) ${overClause}, 0) * 100 AS "pct_of_total"`);
+                    // Of everything. Partitioning by the groups themselves made each one 100%.
+                    calcExprs.push(`${metricAlias} / NULLIF(SUM(${metricAlias}) OVER (), 0) * 100 AS "pct_of_total"`);
                     break;
                 }
                 case 'moving_avg': {
@@ -591,7 +536,10 @@ export function compileEnrichedSQL(enriched: EnrichedQuery): string {
                     }
                     break;
                 case 'rank':
-                    calcExprs.push(`ROW_NUMBER() OVER (${partitionClause}ORDER BY ${metricAlias} DESC) AS "rank"`);
+                    calcExprs.push(`RANK() OVER (ORDER BY ${metricAlias} DESC) AS "rank"`);
+                    break;
+                case 'rank_asc':
+                    calcExprs.push(`RANK() OVER (ORDER BY ${metricAlias} ASC) AS "rank_low_to_high"`);
                     break;
                 case 'difference':
                     if (windowSpec) {

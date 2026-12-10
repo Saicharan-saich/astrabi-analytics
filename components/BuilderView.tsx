@@ -126,7 +126,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
     const [answerCheck, setAnswerCheck] = useState<AnswerCheck | 'pending' | undefined>(undefined);
     useEffect(() => {
         setAnswerCheck(undefined);
-        if (!result || result.error || !result.data?.length || !result.sql || !/^\s*(SELECT|WITH)\b/i.test(result.sql) || !dataset?.rows?.length) return;
+        if (!result || result.error || !result.data?.length || !result.sql || !/^(\s*--[^\n]*\n)*\s*(SELECT|WITH)\b/i.test(result.sql) || !dataset?.rows?.length) return;
         setAnswerCheck('pending');
         const timer = window.setTimeout(() => {
             try {
