@@ -729,6 +729,7 @@ export interface QueryConfig {
   secondaryDimensions?: string[]; // Additional grouping dimensions (e.g., ['region', 'category'])
   tableCalculations?: string[]; // Table calculations to apply post-aggregation (e.g., pct_change, diff_from_prev)
   movingAvgWindow?: number; // Periods in a moving average (default 3)
+  asOfDateFixed?: boolean; // The user set the "as of" date: a saved card keeps it
 
   // Deterministic Engine
   questionId?: string;
@@ -764,6 +765,10 @@ export interface AnalysisResult {
   growth?: { diff: number; pct: number }; // Metadata for toggle
   /** A comparison's two periods worked out as a whole, not added up from the groups shown. */
   comparisonTotals?: { now: number | null; before: number | null };
+  /** The dates of the earlier period. */
+  comparisonDates?: { start: string; end: string };
+  /** The number worked out over everything the filters keep, not from the groups shown (an average is not the average of averages). */
+  overall?: number | null;
   /** Every group, when the answer lists only the top or bottom N (shares and ranks need them all). */
   allGroups?: any[];
   secondaryYKeys?: string[]; // Additional metric keys in data rows (e.g., ['profit', 'quantity'])

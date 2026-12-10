@@ -11,7 +11,7 @@ import { resolveDimensionVisualization } from '../utils/dimensionVisualization';
 import { effectiveDataLabelMode, toggleDataLabels } from '../utils/dataLabelVisibility';
 import { AnalysisResult, Dataset, QueryConfig, FormattingConfig, AggregationType, TimeGrain, AnalysisType, ColumnType, RefreshSchedule } from '../types';
 import { runAnalysis } from '../services/analysisEngine';
-import { getCalculationDisplayName, applyMultipleCalculations, type TableCalculation, type CalculatedColumn } from '../utils/tableCalculations';
+import { getCalculationDisplayName, applyMultipleCalculations, calculationBlockedReason, calculationContext, type TableCalculation, type CalculatedColumn } from '../utils/tableCalculations';
 import { Tooltip } from './Tooltip';
 import { RefreshSchedulerDropdown } from './RefreshSchedulerDropdown';
 import { FormatPanel } from './FormatPanel';
@@ -359,6 +359,16 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         if (maxForCol && !isUserOverride) setAsOfDate(maxForCol);
     };
 
+    /** With several date columns, "Date field" decides which one the question groups and filters by, not only today's date. */
+    const questionDates = () => ({
+        ...(anchorColumn && Object.keys(dataset.timeContext?.dateColumnMaxDates || {}).length > 1 ? { semanticRoles: { order_date: anchorColumn } } : {}),
+    });
+    /** What a pinned chart needs to be worked out again later: the whole question. */
+    const pinnedQuestion = (config: any): QueryConfig => ({
+        questionId: 'custom_builder', timeGrain: TimeGrain.RAW, analysisType: AnalysisType.STANDARD, ...questionDates(), ...config,
+        ...(isUserOverride ? { asOfDate, asOfDateFixed: true } : {}),
+    });
+
     /** The engine's question for a builder config (also used to split an answer when explaining a change). */
     const toQuery = (config: any): QueryConfig => ({
         questionId: 'custom_builder',
@@ -382,6 +392,8 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
         ...(config.secondaryMetrics?.length > 0 ? { secondaryMetrics: config.secondaryMetrics, axisMode: config.axisMode || 'auto', secondaryMetricVisuals: config.secondaryMetricVisuals || {}, secondaryMetricAggregations: config.secondaryMetricAggregations || {} } : {}),
         ...(config.secondaryDimensions?.length > 0 ? { secondaryDimensions: config.secondaryDimensions } : {}),
         tableCalculations: (formatting?.tableCalculations || []).filter(c => c !== 'none'),
+        movingAvgWindow: formatting?.movingAvgWindow,
+        ...questionDates(),
     });
 
     const handleRun = async (config: any, options: { recordHistory?: boolean; startingPoint?: boolean } = {}) => {
@@ -680,7 +692,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
 
         // Only user-selected table calculations go to the Calculated tab
         // Comparison (previous_period) stays in Original tab — handled by ChartVisualization natively
-        const activeCalcs: TableCalculation[] = (formatting?.tableCalculations || []).filter(c => c !== 'none');
+        const activeCalcs: TableCalculation[] = (formatting?.tableCalculations || []).filter(c => c !== 'none' && !calculationBlockedReason(c, result.config?.aggregation));
 
         if (activeCalcs.length === 0) {
             return { data: result.data || [], columns: [] as CalculatedColumn[] };
@@ -701,7 +713,9 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
             formatting?.movingAvgWindow || 3,
             formatting?.tableCalculationComparison
                 ? { ...formatting.tableCalculationComparison, dimensionKey: result.xKey }
-                : undefined
+                : undefined,
+            calculationContext(result),
+            result.config?.limit,
         );
         return { data: transformedData, columns };
     }, [result, formatting?.tableCalculations, formatting?.tableCalculationComparison, formatting?.numberFormat, formatting?.movingAvgWindow]);
@@ -1072,6 +1086,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                     pinTitle = firstCol.label || result.yLabel;
                                     pinResult = {
                                         ...result,
+                                        allGroups: undefined, overall: undefined, comparisonTotals: undefined,
                                         data: calcCleanData,
                                         yKey: firstCol.key,
                                         yLabel: firstCol.label,
@@ -1079,18 +1094,19 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                         visualizationMode: forceGridMode,
                                         formatting: calcFormatting,
                                         config: lastRunConfig ? { ...lastRunConfig, comparison: 'none' } : undefined,
-                                        queryConfig: lastRunConfig ? { ...lastRunConfig, comparison: 'none' } : undefined,
+                                        queryConfig: lastRunConfig ? pinnedQuestion({ ...lastRunConfig, comparison: '' }) : undefined,
                                     };
                                 } else {
                                     // Pin the ORIGINAL view — preserve config (comparison, filters, etc.)
                                     pinTitle = result.yLabel;
                                     pinResult = {
                                         ...result,
+                                        allGroups: undefined,
                                         vis: chartType,
                                         visualizationMode: forceGridMode,
                                         formatting: { ...formatting, tableCalculations: [] } as any,
                                         config: lastRunConfig || undefined,
-                                        queryConfig: lastRunConfig || undefined,
+                                        queryConfig: lastRunConfig ? pinnedQuestion(lastRunConfig) : undefined,
                                     };
                                 }
                                 // Edit mode: save back to dashboard (UPDATE existing item)
@@ -1375,6 +1391,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                     return (
                                         <ChartVisualization
                                             key={`result-${result.xKey}-${result.yKey}-${chartType}`}
+                                            whole={result}
                                             data={dimensionLayout?.rows || result.data}
                                             config={result.config}
                                             xKey={result.xKey}
@@ -1598,6 +1615,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset, formatting, o
                                                         ? <td key={col.key} className="px-6 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{String(row[col.key] ?? '')}</td>
                                                         : <td key={col.key} className="px-6 py-3 text-sm text-slate-600 text-right whitespace-nowrap font-mono">{row[col.key] === undefined || row[col.key] === null ? '–' : `${Number(row[col.key]).toLocaleString(undefined, { maximumFractionDigits: formatting?.decimals ?? 2 })}${col.kind === 'percent' ? '%' : ''}`}</td>)}
                                                     {tableData.columns.map(col => {
+                                                        if (row[col.key] === null || row[col.key] === undefined) return <td key={col.key} className="px-6 py-3 text-sm text-right font-mono border-l border-emerald-100 text-slate-500">–</td>;
                                                         const val = Number(row[col.key]) || 0;
                                                         const isNeg = val < 0;
                                                         const isZero = val === 0;

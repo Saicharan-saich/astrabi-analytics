@@ -65,7 +65,8 @@ const TARGET_CHARTS = new Set(['bar', 'horizontalBar', 'line', 'area', 'steppedL
 ChartJS.defaults.font.family = CHART_FONT_FAMILY;
 
 import { Dataset, ColumnType, AggregationType, QueryConfig, AnalysisResult, TimeGrain, AnalysisType, ChartConfig, FormattingConfig } from '../types';
-import { applyTableCalculation } from '../utils/tableCalculations';
+import { applyTableCalculation, calculationContext } from '../utils/tableCalculations';
+import { capCategoriesForRender } from '../utils/chartCategoryCap';
 import {
     FONT_SIZES,
     resolveColorEncoding, selectPalette, createGradient, createBarGradient, lightenColor,
@@ -88,7 +89,7 @@ import { doughnutCenterPlugin, stackTotalsPlugin, targetLinePlugin } from './cha
 import { targetFor } from '../utils/targets';
 import { MoreMenu } from './MoreMenu';
 import { createPortal } from 'react-dom';
-import { arcLegendMode, RATE_NAME } from '../utils/answerGuard';
+import { NOT_ADDITIVE_NAME, arcLegendMode, RATE_NAME } from '../utils/answerGuard';
 
 interface ChartVisualizationProps {
     data: any[];
@@ -115,6 +116,8 @@ interface ChartVisualizationProps {
     chartContainerRef?: React.RefObject<HTMLDivElement | null>;
     /** Concise legend/axis label; yLabel may remain the full question elsewhere. */
     seriesLabel?: string;
+    /** The whole answer, worked out by the engine: the figures a card or badge shows, not sums of the marks drawn. */
+    whole?: Pick<AnalysisResult, 'overall' | 'comparisonTotals' | 'allGroups'>;
     /** Explicit grouping field; prevents another string column from stealing the legend. */
     seriesKey?: string;
     /** Shared numeric scale for comparable small-multiple panels. */
@@ -179,30 +182,9 @@ const _CHART_TYPE_OPTIONS_REMOVED = [
     }
 ];
 
-// Categorical chart types where every row becomes its own mark (bar/slice). A
-// high-cardinality dimension (e.g. SUM by patient name over thousands of names)
-// would render thousands of marks + labels and freeze the tab. Cap these to the
-// top-N by magnitude. Time-series/scatter are left alone (a line handles many
-// points fine).
-const CATEGORICAL_CHART_TYPES = new Set([
-    'bar', 'horizontalBar', 'stackedBar', 'groupedBar', 'pie', 'doughnut',
-    'polarArea', 'lollipop', 'funnel', 'treemap', 'waterfall', 'radar',
-]);
-// Absolute safety ceiling regardless of any user setting — prevents the freeze.
-const MAX_RENDER_CATEGORIES = 100;
 
 /** Chart types whose marks ARE the categories, so each keeps its own colour. */
 const PER_CATEGORY_COLOUR_TYPES = new Set(['pie', 'doughnut', 'polarArea', 'radar', 'treemap', 'funnel', 'waterfall', 'gauge']);
-
-function capCategoriesForRender(rows: any[], chartType: string, yKey: string, maxCategories?: number): { rows: any[]; truncatedFrom: number } {
-    const cap = Math.min(maxCategories && maxCategories > 0 ? maxCategories : MAX_RENDER_CATEGORIES, MAX_RENDER_CATEGORIES);
-    if (!CATEGORICAL_CHART_TYPES.has(chartType) || rows.length <= cap) {
-        return { rows, truncatedFrom: 0 };
-    }
-    // Keep the largest categories so the chart still tells the top story.
-    const sorted = [...rows].sort((a, b) => (Math.abs(Number(b[yKey])) || 0) - (Math.abs(Number(a[yKey])) || 0));
-    return { rows: sorted.slice(0, cap), truncatedFrom: rows.length };
-}
 
 export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
     data: incomingData,
@@ -227,6 +209,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
     isAIInsightOpen,
     chartContainerRef,
     seriesLabel,
+    whole,
     seriesKey,
     axisRange,
     disableAutoSeries = false
@@ -352,6 +335,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                     ? { ...formatting.tableCalculationComparison, dimensionKey: xKey }
                     : undefined,
                 Number((config as any)?.limit) || undefined,
+                calculationContext({ xKey, allGroups: whole?.allGroups, config }),
             );
         // Output-boundary safety net: no NaN/Infinity can ever reach a chart,
         // regardless of which engine or table-calc produced the data.
@@ -359,7 +343,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         // Cap high-cardinality categorical charts so thousands of marks can't
         // freeze the tab. Honors an optional user "max categories" setting.
         const { rows: capped, truncatedFrom } = capCategoriesForRender(
-            sanitized, chartType, yKey, (formatting as any)?.maxCategories,
+            sanitized, chartType, xKey, yKey, (formatting as any)?.maxCategories,
         );
         return { ...result, transformedData: capped, truncatedFrom };
     }, [data, xKey, yKey, primaryCalc, yLabel, seriesLabel, config?.secondaryMetrics?.length, formatting?.numberFormat, formatting?.movingAvgWindow, formatting?.tableCalculationComparison, chartType, (formatting as any)?.maxCategories]);
@@ -725,6 +709,9 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
     };
 
     // Prepare chart data
+    /** A gauge shows one number: for averages, highs and lows that is the one over all rows, not their sum. */
+    const gaugeValues = (values: number[]) => (values.length > 1 && NOT_ADDITIVE_NAME.test(yKey) && Number.isFinite(whole?.overall ?? NaN) ? [Number(whole!.overall)] : values);
+
     const chartData = useMemo(() => {
         if (!transformedData || transformedData.length === 0) return null;
         // Keep ref in sync so Chart.js plugins always read the latest data
@@ -908,7 +895,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         // Gauge: a half ring measured against a real scale — the KPI goal when
         // one is set, 100% for a rate, otherwise a rounded ceiling.
         if (chartType === 'gauge') {
-            const { value: gaugeValue, max: gaugeMax } = gaugeScale(values, formatting?.kpiGoal, yKey);
+            const { value: gaugeValue, max: gaugeMax } = gaugeScale(gaugeValues(values), formatting?.kpiGoal, yKey);
             return {
                 labels: ['Value', 'Remaining'],
                 datasets: [{
@@ -1059,9 +1046,12 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                 const valMap = new Map<string, number>();
                 seriesRows.forEach(d => {
                     const lbl = formatDate(String(d[xKey] ?? ''));
+                    if (d[yKey] === null || d[yKey] === undefined) return;
                     valMap.set(lbl, (valMap.get(lbl) || 0) + (Number(d[yKey]) || 0));
                 });
-                const seriesData = uniqueLabels.map(lbl => valMap.get(lbl) ?? null);
+                // Nothing sold that month is 0 for a total; a line drawn across the gap would invent sales.
+                const nothing = /^time_/.test(xKey) && /^(sum|count)_/i.test(yKey) ? 0 : null;
+                const seriesData = uniqueLabels.map(lbl => valMap.get(lbl) ?? nothing);
                 const color = seriesColors[idx % seriesColors.length];
 
                 return {
@@ -1151,7 +1141,8 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
         const primaryColors = generateColors(values);
         const datasets: any[] = [{
             label: friendlySeriesLabel(calculatedYLabel),
-            data: values,
+            // No value is a gap, not a 0.
+            data: transformedData.map((d, i) => (d[yKey] === null || d[yKey] === undefined ? null : values[i])),
             backgroundColor: isFillChart
                     ? (context: any) => createGradient(context.chart.ctx, baseColor, context.chart.chartArea)
                     : isBarVariant
@@ -1443,7 +1434,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
             return Math.max(0, Math.floor((lo - (hi - lo) * 0.6) / step) * step);
         })();
         const gaugeInfo = chartType === 'gauge'
-            ? gaugeScale(transformedData.map(row => Number(row[yKey]) || 0), formatting?.kpiGoal, yKey)
+            ? gaugeScale(gaugeValues(transformedData.map(row => Number(row[yKey]) || 0)), formatting?.kpiGoal, yKey)
             : null;
         // Difference calculations can legitimately be negative. Keep the familiar
         // zero baseline for positive-only charts, but do not clip negative bars.
@@ -2241,6 +2232,8 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
 
     const yKeyRef = useRef(yKey);
     yKeyRef.current = yKey;
+    const wholeRef = useRef(whole);
+    wholeRef.current = whole;
     // Growth % badge — compact box at top-center of the chart canvas
     const growthLabelsPlugin = useMemo<any>(() => ({
         id: 'growthLabels',
@@ -2263,7 +2256,14 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
             // badge is the change in the total, not the last point's change.
             const paired = latestData.filter((d: any) => d.previous_value !== undefined && d.previous_value !== null);
             const valueKey = yKeyRef.current;
-            if (paired.length > 1 && valueKey) {
+            const totals = wholeRef.current?.comparisonTotals;
+            if (totals) {
+                // The same figure as the sentence above the chart.
+                if (totals.now === null || !totals.before) return;
+                growth = ((totals.now - totals.before) / Math.abs(totals.before)) * 100;
+            } else if (paired.length > 1 && valueKey) {
+                // Averages, highs and different customers do not add up to one change.
+                if (NOT_ADDITIVE_NAME.test(valueKey)) return;
                 const totalCurr = paired.reduce((sum: number, d: any) => sum + (Number(d[valueKey] ?? d.value) || 0), 0);
                 const totalPrev = paired.reduce((sum: number, d: any) => sum + (Number(d.previous_value) || 0), 0);
                 if (!totalPrev) return;
@@ -2422,7 +2422,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                     title: (items: any) => items[0].raw.g,
                     label: (item: any) => {
                         const total = (item.dataset?.tree || []).reduce((sum: number, row: any) => sum + (Number(row?.[yKey]) || 0), 0);
-                        const share = total > 0 ? ` (${((item.raw.v / total) * 100).toFixed(1)}%)` : '';
+                        const share = total > 0 && arcLegendMode(String(yKey || ''), (item.dataset?.tree || []).map((row: any) => Number(row?.[yKey]) || 0)).labels === 'share' ? ` (${((item.raw.v / total) * 100).toFixed(1)}%)` : '';
                         return `${formatNumber(item.raw.v)}${share}`;
                     }
                 }
@@ -2500,15 +2500,17 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
 
     const renderChart = () => {
         // KPI Card — pure HTML, no Chart.js
+        const calcsOnCard = Boolean(primaryCalc) || yKey.startsWith('calc_');
         if (chartType === 'kpiCard') {
             const hasComparisonData = transformedData?.some((d: any) => d.previous_value !== undefined);
             if (hasComparisonData) {
                 // Comparison KPI: show current vs previous with proportional bars + growth badge
-                const currentVal = transformedData?.reduce((a: number, d: any) => a + (Number(d[yKey]) || 0), 0) ?? 0;
-                const prevVal = transformedData?.reduce((a: number, d: any) => a + (Number(d.previous_value) || 0), 0) ?? 0;
-                const growthPct = prevVal !== 0 ? ((currentVal - prevVal) / Math.abs(prevVal)) * 100 : (currentVal !== 0 ? 100 : 0);
-                const isPositive = growthPct >= 0;
-                const maxVal = Math.max(currentVal, prevVal) || 1;
+                const totals = whole?.comparisonTotals;
+                const currentVal = totals ? totals.now ?? 0 : transformedData?.reduce((a: number, d: any) => a + (Number(d[yKey]) || 0), 0) ?? 0;
+                const prevVal = totals ? totals.before ?? 0 : transformedData?.reduce((a: number, d: any) => a + (Number(d.previous_value) || 0), 0) ?? 0;
+                // From nothing to something has no percentage.
+                const growthPct = prevVal !== 0 ? ((currentVal - prevVal) / Math.abs(prevVal)) * 100 : null;
+                const isPositive = currentVal >= prevVal;
 
                 // Build period labels from config
                 const namedPrevious = transformedData?.find((d: any) => typeof d.previous_label === 'string')?.previous_label as string | undefined;
@@ -2521,7 +2523,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                 const inPoints = activeNumberFormat === 'percent_points';
                 const deltaText = inPoints
                     ? `${Math.abs(currentVal - prevVal).toFixed(1)} pts`
-                    : `${Math.abs(growthPct).toFixed(Math.abs(growthPct) < 10 ? 1 : 0)}%`;
+                    : growthPct === null ? (currentVal === prevVal ? 'No change' : 'New') : `${Math.abs(growthPct).toFixed(Math.abs(growthPct) < 10 ? 1 : 0)}%`;
 
                 const goalBar = renderKpiGoal(currentVal);
                 return (
@@ -2538,8 +2540,19 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
             }
 
             // Standard KPI card (no comparison)
-            const total = transformedData?.reduce((a: number, d: any) => a + (Number(d[yKey]) || 0), 0) ?? 0;
-            const count = transformedData?.length ?? 0;
+            // Regional averages do not add up to anything: use the average over all the rows.
+            const doesNotAddUp = NOT_ADDITIVE_NAME.test(yKey) || calcsOnCard;
+            const rowsShown = transformedData?.length ?? 0;
+            const total = doesNotAddUp && rowsShown > 1 ? whole?.overall ?? null : transformedData?.reduce((a: number, d: any) => a + (Number(d[yKey]) || 0), 0) ?? 0;
+            if (total === null || (rowsShown === 1 && transformedData[0][yKey] === null)) {
+                return (
+                    <div className="qi-kpi qi-kpi-clean flex flex-col justify-center h-full px-6 py-5">
+                        <div className="qi-kpi-value qi-kpi-number">–</div>
+                        <div className="qi-kpi-label qi-kpi-caption">{rowsShown > 1 ? 'These figures do not add up to one number. Choose a bar or line chart.' : 'No values for this question'}</div>
+                    </div>
+                );
+            }
+            const count = doesNotAddUp ? 1 : rowsShown;
             const avg = count > 0 ? total / count : 0;
             const max = Math.max(...(transformedData?.map((d: any) => Number(d[yKey]) || 0) ?? [0]));
             return (
@@ -2548,7 +2561,7 @@ export const ChartVisualization: React.FC<ChartVisualizationProps> = ({
                     <div className="qi-kpi-label qi-kpi-caption">{calculatedYLabel || 'Total'}</div>
                     {count > 1 && (
                         <div className="qi-kpi-context qi-kpi-facts">
-                            <span><strong>{count.toLocaleString()}</strong> records</span>
+                            <span><strong>{count.toLocaleString()}</strong> groups</span>
                             <span>Avg <strong>{formatNumber(avg)}</strong></span>
                             <span>Max <strong>{formatNumber(max)}</strong></span>
                         </div>

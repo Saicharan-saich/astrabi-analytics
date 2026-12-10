@@ -138,6 +138,7 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
 
                                     {/* Calculation Columns */}
                                     {calcColumns.map(col => {
+                                        if (row[col.key] === null || row[col.key] === undefined) return <td key={col.key} className="px-5 py-3 text-sm text-right text-slate-400 border-l border-emerald-50">—</td>;
                                         const val = Number(row[col.key]) || 0;
                                         const isNeg = val < 0;
                                         const colorClass = isNeg ? 'text-red-600' : 'text-emerald-700';

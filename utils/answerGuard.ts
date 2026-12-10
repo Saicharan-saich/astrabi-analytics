@@ -17,6 +17,8 @@
  */
 import type { AnalysisResult, FormattingConfig } from '../types';
 
+/** Averages, highs, lows and counts of different things: slices of nothing, and never to be added up. */
+export const NOT_ADDITIVE_NAME = /^(avg|median|min|max|count_distinct)_/i;
 export const RATE_NAME = /(^|_)(rate|pct|percent|percentage|share|ratio|proportion)($|_)/i;
 const COUNT_NAME = /(^|_)(count|counts|number|num|n|qty|quantity|units|orders|customers|patients|appointments|employees|rows|records|visits)($|_)/i;
 const ARC = new Set(['pie', 'doughnut', 'donut', 'polarArea']);
@@ -33,7 +35,7 @@ export interface GuardProblem {
 /** True when the values can be slices of one whole (shares adding up to ~100%, or plain amounts). */
 export function valuesArePartsOfWhole(rows: Record<string, any>[], key: string): boolean {
     const values = rows.map(row => Number(row[key])).filter(Number.isFinite);
-    if (!values.length || values.some(value => value < 0)) return false;
+    if (!values.length || values.some(value => value < 0) || NOT_ADDITIVE_NAME.test(key)) return false;
     if (!RATE_NAME.test(key)) return true;
     const sum = values.reduce((total, value) => total + value, 0);
     return Math.abs(sum - 100) <= 1.5 || Math.abs(sum - 1) <= 0.015;
@@ -45,7 +47,7 @@ export function valuesArePartsOfWhole(rows: Record<string, any>[], key: string):
  */
 export function arcLegendMode(key: string, values: number[]): { labels: 'share' | 'own-value'; showTotal: boolean } {
     // Losses can't be slices; separate rates aren't slices of one whole.
-    const notSlices = values.some(value => value < 0) || (RATE_NAME.test(key) && !valuesArePartsOfWhole(values.map(value => ({ [key]: value })), key));
+    const notSlices = values.some(value => value < 0) || NOT_ADDITIVE_NAME.test(key) || (RATE_NAME.test(key) && !valuesArePartsOfWhole(values.map(value => ({ [key]: value })), key));
     return notSlices ? { labels: 'own-value', showTotal: false } : { labels: 'share', showTotal: !RATE_NAME.test(key) };
 }
 

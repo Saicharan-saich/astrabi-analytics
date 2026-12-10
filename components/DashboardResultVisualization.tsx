@@ -37,7 +37,7 @@ export const DashboardResultVisualization: React.FC<DashboardResultVisualization
         );
     }
 
-    if (layout.useGrid && layout.facetKey) {
+    if (layout.useGrid && layout.facetKey && chartType !== 'kpiCard') {
         return (
             <SmallMultiplesGrid
                 data={layout.rows}
@@ -68,6 +68,7 @@ export const DashboardResultVisualization: React.FC<DashboardResultVisualization
             formatting={formatting}
             hideControls
             onPointSelect={onPointSelect}
+            whole={result}
         />
     );
 };

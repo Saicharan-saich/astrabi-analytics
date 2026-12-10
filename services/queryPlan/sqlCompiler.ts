@@ -505,9 +505,24 @@ export function compileEnrichedSQL(enriched: EnrichedQuery): string {
     if (hasCalcs && enriched.calculations && enriched.calculations.length > 0) {
         const calcs = enriched.calculations;
         const calcExprs: string[] = [];
-        const windowSpec = windowOrderClause
+        // Over time, rows are placed by their period, so a month with no sales counts
+        // as the period before (0 for a total) instead of being skipped.
+        const onTimeline = timeDim && timeDim.type === 'time_bucket' && !['hour', 'minute'].includes(timeDim.grain) ? timeDim : null;
+        const additive = ['SUM', 'COUNT', 'COUNT_ALL', 'COUNT_DISTINCT'].includes(primaryMetric.aggregation);
+        if (onTimeline) {
+            const day = `MIN(CAST(${safeId(onTimeline.sourceColumn)} AS DATE))`;
+            const place = onTimeline.grain === 'week'
+                ? `CAST(FLOOR(DATE_DIFF('day', DATE '1900-01-01', ${day}) / 7) AS INTEGER)`
+                : `DATE_DIFF('${onTimeline.grain}', DATE '1900-01-01', ${day})`;
+            ctes[0] = `base AS (\n${compileSQL({ ...plan, orderBy: [], limit: undefined }, [`${place} AS "__position"`])}\n)`;
+        }
+        const windowSpec = onTimeline ? `${partitionClause}ORDER BY "__position"` : windowOrderClause
             ? `${partitionClause}${windowOrderClause}`
             : null;
+        const first = `(SELECT MIN("__position") FROM base)`;
+        const previous = onTimeline
+            ? `CASE WHEN "__position" = ${first} THEN NULL WHEN LAG("__position") OVER (${windowSpec}) = "__position" - 1 THEN LAG(${metricAlias}) OVER (${windowSpec}) ELSE ${additive ? '0' : 'NULL'} END`
+            : `LAG(${metricAlias}) OVER (${windowSpec})`;
 
         for (const calc of calcs) {
             switch (calc) {
@@ -526,13 +541,17 @@ export function compileEnrichedSQL(enriched: EnrichedQuery): string {
                 case 'moving_avg': {
                     const w = enriched.movingAvgWindow || 3;
                     if (windowSpec) {
-                        calcExprs.push(`AVG(${metricAlias}) OVER (${windowSpec} ROWS BETWEEN ${w - 1} PRECEDING AND CURRENT ROW) AS "moving_avg_${w}"`);
+                        calcExprs.push(onTimeline
+                            ? additive
+                                ? `SUM(${metricAlias}) OVER (${windowSpec} RANGE BETWEEN ${w - 1} PRECEDING AND CURRENT ROW) / LEAST(${w}, "__position" - ${first} + 1) AS "moving_avg_${w}"`
+                                : `AVG(${metricAlias}) OVER (${windowSpec} RANGE BETWEEN ${w - 1} PRECEDING AND CURRENT ROW) AS "moving_avg_${w}"`
+                            : `AVG(${metricAlias}) OVER (${windowSpec} ROWS BETWEEN ${w - 1} PRECEDING AND CURRENT ROW) AS "moving_avg_${w}"`);
                     }
                     break;
                 }
                 case 'pct_change':
                     if (windowSpec) {
-                        calcExprs.push(`(${metricAlias} - LAG(${metricAlias}) OVER (${windowSpec})) / NULLIF(ABS(LAG(${metricAlias}) OVER (${windowSpec})), 0) * 100 AS "pct_change"`);
+                        calcExprs.push(`(${metricAlias} - (${previous})) / NULLIF(ABS(${previous}), 0) * 100 AS "pct_change"`);
                     }
                     break;
                 case 'rank':
@@ -543,7 +562,7 @@ export function compileEnrichedSQL(enriched: EnrichedQuery): string {
                     break;
                 case 'difference':
                     if (windowSpec) {
-                        calcExprs.push(`${metricAlias} - LAG(${metricAlias}) OVER (${windowSpec}) AS "difference"`);
+                        calcExprs.push(`${metricAlias} - (${previous}) AS "difference"`);
                     }
                     break;
             }
@@ -553,7 +572,7 @@ export function compileEnrichedSQL(enriched: EnrichedQuery): string {
             ctes.push(`enriched AS (\n    SELECT *,\n        ${calcExprs.join(',\n        ')}\n    FROM ${currentSource}\n)`);
             currentSource = 'enriched';
             selectExprs.length = 0;
-            selectExprs.push('*');
+            selectExprs.push(onTimeline ? '* EXCLUDE ("__position")' : '*');
         }
     }
 

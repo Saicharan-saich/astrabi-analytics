@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom';
 import { ChevronDown, Plus, Calendar, Settings, ArrowUpDown, Filter, X, TrendingUp, List, Hash, SlidersHorizontal, Layers, MapPin, Clock, Check, Search, Calculator, GitCompareArrows, Blocks, Tag, CalendarDays } from 'lucide-react';
 import { ColumnType, Dataset } from '../types';
 import type { TableCalculation } from '../utils/tableCalculations';
+import { calculationBlockedReason } from '../utils/tableCalculations';
 import { FilterItem } from './FilterItem';
 import { DateFilterItem } from './DateFilterItem';
 import { Tooltip } from './Tooltip';
@@ -577,16 +578,14 @@ export const QuestionBuilder: React.FC<QuestionBuilderProps> = ({
         const actualKey = Object.keys(row0).find(k => k.toLowerCase() === columnName.toLowerCase()) || columnName;
 
         const uniqueValues = new Set<string>();
-        // Limit scanning to first 10k rows for performance if needed, or scan all if critical
-        const maxRows = 10000;
-        const rowsToScan = dataset.rows.length > maxRows ? dataset.rows.slice(0, maxRows) : dataset.rows;
 
-        rowsToScan.forEach(row => {
+        dataset.rows.forEach(row => {
             const val = row[actualKey];
-            if (val !== null && val !== undefined && val !== '') uniqueValues.add(String(val));
+            // Blank cells are the group the answer calls "Unknown", so they can be picked too.
+            uniqueValues.add(val === null || val === undefined || val === '' ? 'Unknown' : String(val));
         });
 
-        const values = Array.from(uniqueValues).sort().slice(0, 100);
+        const values = Array.from(uniqueValues).sort();
         columnValuesCache.current[columnName] = values;
         return values;
     };
@@ -606,10 +605,8 @@ export const QuestionBuilder: React.FC<QuestionBuilderProps> = ({
         const actualKey = Object.keys(row0).find(k => k.toLowerCase() === columnName.toLowerCase()) || columnName;
 
         const uniqueValues = new Set<string>();
-        const maxRows = 10000;
-        const rowsToScan = dataset.rows.length > maxRows ? dataset.rows.slice(0, maxRows) : dataset.rows;
 
-        rowsToScan.forEach(row => {
+        dataset.rows.forEach(row => {
             const val = row[actualKey];
             if (!val || val === 'null' || val === 'undefined') return;
 
@@ -717,7 +714,10 @@ export const QuestionBuilder: React.FC<QuestionBuilderProps> = ({
             if (f.type === 'dimension' && f.column) {
                 const values = Array.isArray(f.value) ? f.value : (f.value ? [f.value] : []);
                 if (values.length > 0) {
-                    dimensionFilters[f.column] = values;
+                    // Two filters on one column both count: keep what they share.
+                    const already = dimensionFilters[f.column];
+                    const shared = already?.filter(v => values.includes(v));
+                    dimensionFilters[f.column] = !already ? values : shared!.length ? shared! : [...already, ...values];
                 }
             } else if (f.type === 'measure' && f.column) {
                 measureFilters.push({ column: f.column, operator: f.operator, value: f.value });
@@ -1293,7 +1293,7 @@ export const QuestionBuilder: React.FC<QuestionBuilderProps> = ({
                                     // A change from one row to the next, or a moving average, needs rows in time order.
                                     const needsTime = ['moving_avg', 'pct_diff_from_prev', 'diff_from_prev'].includes(calculation);
                                     const reason = !dimension && !timeGrain ? 'Split the answer first'
-                                        : needsTime && !timeGrain ? 'Needs a split over time (By month, By week…)' : '';
+                                        : needsTime && !timeGrain ? 'Needs a split over time (By month, By week…)' : calculationBlockedReason(calculation, aggregation);
                                     return (
                                         <button
                                             key={calculation}
@@ -1761,7 +1761,7 @@ const DimensionValuePicker: React.FC<{
                         {filtered.length === 0 ? (
                             <div className="px-3 py-2 text-xs" style={{ color: '#94a3b8' }}>No matches</div>
                         ) : (
-                            filtered.map(val => {
+                            filtered.slice(0, 200).map(val => {
                                 const isChecked = selectedValues.includes(val);
                                 // When no filter is active (selectedValues empty), show all as "included"
                                 const showAsIncluded = selectedValues.length === 0 || isChecked;
@@ -1788,6 +1788,7 @@ const DimensionValuePicker: React.FC<{
                                 );
                             })
                         )}
+                        {filtered.length > 200 && <div className="px-3 py-2 text-xs" style={{ color: '#94a3b8' }}>{(filtered.length - 200).toLocaleString()} more: search to find them</div>}
                     </div>
                 </div>,
                 document.body

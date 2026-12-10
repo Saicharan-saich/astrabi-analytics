@@ -8,9 +8,11 @@ import { runAnalysis } from '../services/analysisEngine';
 import { generateDimDate } from '../services/dimDateGenerator';
 import { buildSemanticModel } from '../services/semanticModel';
 import { ColumnType, type Dataset } from '../types';
-import { AS_OF, expected, GRAINS, keyOf, type Config } from './helpers/builderOracle';
+import { AS_OF, bucket, expected, GRAINS, keyOf, type Config } from './helpers/builderOracle';
 import { seeded, shopRows } from './helpers/builderData';
 import { createDuck, type DuckHandle } from './helpers/duckdbNode';
+import { calculatedResult } from '../utils/calculatedCard';
+import { rebuildDashboardItem } from '../services/dashboardRestore';
 import { checkAnswer } from '../services/answerCheck/answerCheck';
 
 let duck: DuckHandle;
@@ -102,6 +104,54 @@ export async function differences(c: Config): Promise<string[]> {
     return [...new Set(out)];
 }
 
+/** Calculations worked out from the independent groups, period by period. */
+async function calculationDifferences(c: Config, calculation: string): Promise<string[]> {
+    const result = await runAnalysis(dataset, { questionId: 'custom_builder', timeGrain: 'Raw Date', analysisType: 'Standard', asOfDate: AS_OF, tableCalculations: [calculation], ...c } as any);
+    if (result.error || !result.data.length) return [];
+    const shown = calculatedResult(result, calculation as any);
+    const want = expected(rows, c).groups;
+    const dims = [c.dimension, ...(c.secondaryDimensions || [])].filter(Boolean) as string[];
+    // Empty periods drawn as 0 take part in a ranking (SQL has no rows for them).
+    const empty = result.data.filter(row => !want.has(keyOf(row, dims))).length;
+    const everything = [...[...want.values()].map(g => g.value).filter((v): v is number => v !== null), ...new Array(empty).fill(0)];
+    const total = everything.reduce((a, b) => a + b, 0);
+    const additive = ['SUM', 'COUNT', 'COUNT_DISTINCT'].includes(c.aggregation);
+    const time = GRAINS.includes(c.dimension!);
+    const periods: string[] = [];
+    if (time) {
+        const labels = result.data.map(row => String(row[result.xKey])).sort();
+        for (let t = Date.parse('2024-11-01'); t <= Date.parse(AS_OF); t += 86_400_000) {
+            const b = bucket(new Date(t).toISOString().slice(0, 10), c.dimension!);
+            if (b >= labels[0] && b <= labels[labels.length - 1] && periods[periods.length - 1] !== b) periods.push(b);
+        }
+    }
+    const out: string[] = [];
+    const sql = result.calculatedSql ? new Map(duck.query(result.calculatedSql).map((row: any) => [keyOf(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v === null && dims.includes(k) ? 'Unknown' : v])), dims), row])) : null;
+    const sqlName: Record<string, string> = { percent_of_total: 'pct_of_total', rank_desc: 'rank', rank_asc: 'rank_low_to_high', running_total: 'running_total', moving_avg: 'moving_avg_3', pct_diff_from_prev: 'pct_change', diff_from_prev: 'difference' };
+    shown.data.forEach((row: any, index: number) => {
+        const key = keyOf(result.data[index], dims);
+        const value = want.get(key)?.value ?? (additive ? 0 : null);
+        const split = key.split('\u0001').slice(1);
+        const at = (i: number) => (i < 0 ? null : want.get([periods[i], ...split].join('\u0001'))?.value ?? (additive ? 0 : null));
+        const i = periods.indexOf(key.split('\u0001')[0]);
+        const recent = [at(i - 2), at(i - 1), at(i)].slice(Math.max(0, 2 - i)).filter((v): v is number => v !== null);
+        const before = i > 0 ? at(i - 1) : null;
+        const right: Record<string, number | null> = {
+            percent_of_total: value === null ? null : value / total * 100,
+            rank_desc: value === null ? null : 1 + everything.filter(v => v > value).length, rank_asc: value === null ? null : 1 + everything.filter(v => v < value).length,
+            running_total: periods.slice(0, i + 1).reduce((sum, _, n) => sum + (at(n) ?? 0), 0),
+            moving_avg: recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : null,
+            diff_from_prev: value === null || before === null ? null : value - before,
+            pct_diff_from_prev: value === null || !before ? null : (value - before) / Math.abs(before) * 100,
+        };
+        if (!close(row[`calc_${calculation}`], right[calculation])) out.push(`${calculation} wrong${split.length ? ' (with a split)' : ''}${c.limit ? ' (top N)' : ''}`);
+        const other = sql?.get(key);
+        // SQL has no row for an empty period; where it has one it must agree. A total of blanks is NULL there.
+        if (other && other[result.yKey] !== null && !(empty && calculation.startsWith('rank')) && !close(row[`calc_${calculation}`], other[sqlName[calculation]] === null ? null : Number(other[sqlName[calculation]]))) out.push(`${calculation}: SQL differs`);
+    });
+    return [...new Set(out)];
+}
+
 describe('Question Builder against an independent calculation', () => {
     const log = console.log, warn = console.warn;
     beforeAll(async () => { duck = await createDuck(); duck.loadTableLikeApp('orders.csv', rows); });
@@ -124,4 +174,35 @@ describe('Question Builder against an independent calculation', () => {
         if (process.env.ORACLE_REPORT) (await import('fs')).writeFileSync(process.env.ORACLE_REPORT, [`${wrong} of ${total} questions`, ...report].join('\n'));
         expect(report).toEqual([]);
     }, 300_000);
+
+    it('agrees on shares, ranks, running totals, moving averages and changes', async () => {
+        const r = seeded(Number(process.env.ORACLE_SEED || 1) + 100);
+        const found = new Map<string, { n: number; example: unknown }>();
+        for (let i = 0; i < total / 3; i++) {
+            const c = { ...question(r), comparison: '', secondaryMetrics: [], measureFilters: [] } as Config;
+            const time = GRAINS.includes(c.dimension!);
+            if (!c.dimension) continue;
+            const adds = ['SUM', 'COUNT'].includes(c.aggregation);
+            const calculation = r.pick([...(adds ? ['percent_of_total'] : []), 'rank_desc', 'rank_asc', ...(time ? ['moving_avg', 'diff_from_prev', 'pct_diff_from_prev', ...(adds ? ['running_total'] : [])] : [])]);
+            for (const d of await calculationDifferences(c, calculation)) { const f = found.get(d); if (f) f.n++; else found.set(d, { n: 1, example: c }); }
+        }
+        expect([...found].map(([what, f]) => `${f.n} × ${what}   e.g. ${JSON.stringify(f.example)}`)).toEqual([]);
+    }, 300_000);
+
+    it('gives a filtered or refreshed dashboard card the answer to its own question', async () => {
+        const r = seeded(Number(process.env.ORACLE_SEED || 1) + 200);
+        const found: string[] = [];
+        for (let i = 0; i < 120; i++) {
+            const c = { ...question(r), measureFilters: [] } as Config;
+            // Exactly what the builder saved until now: no questionId.
+            const { secondaryMetricAggregations, ...saved } = c;
+            const card: any = { id: 'c', title: 'Card', width: 'half', result: { data: [], xKey: '', yKey: '', yLabel: '', insight: '', sql: '', config: saved, queryConfig: { ...saved, secondaryMetricAggregations } } };
+            const wales = rows.filter(row => row.region === 'Wales');
+            const rebuilt = await rebuildDashboardItem(card, { ...dataset, timeContext: { defaultAnchorDate: AS_OF } } as any, wales);
+            const want = expected(wales, c);
+            const dims = [c.dimension, ...(c.secondaryDimensions || [])].filter(Boolean) as string[];
+            if (rebuilt.result.data.some((row: any) => !close(row[rebuilt.result.yKey] || 0, want.groups.get(keyOf(row, dims))?.value || 0))) found.push(JSON.stringify(c));
+        }
+        expect(found).toEqual([]);
+    }, 120_000);
 });

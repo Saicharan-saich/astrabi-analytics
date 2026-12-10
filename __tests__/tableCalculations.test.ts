@@ -81,7 +81,7 @@ describe('Table Calculations', () => {
         it('computes absolute differences', () => {
             const data = makeData([10, 25, 20]);
             const { transformedData } = applyTableCalculation(data, 'value', 'diff_from_prev', 'Sales');
-            expect(transformedData[0].value).toBe(0);  // first row always 0
+            expect(transformedData[0].value).toBeNull(); // nothing before it
             expect(transformedData[1].value).toBe(15);
             expect(transformedData[2].value).toBe(-5);
         });
@@ -91,7 +91,7 @@ describe('Table Calculations', () => {
         it('computes percentage changes', () => {
             const data = makeData([100, 150, 120]);
             const { transformedData } = applyTableCalculation(data, 'value', 'pct_diff_from_prev', 'Sales');
-            expect(transformedData[0].value).toBe(0);
+            expect(transformedData[0].value).toBeNull();
             expect(transformedData[1].value).toBeCloseTo(50);  // +50%
             expect(transformedData[2].value).toBeCloseTo(-20); // -20%
         });
@@ -99,7 +99,7 @@ describe('Table Calculations', () => {
         it('handles zero previous value without NaN', () => {
             const data = makeData([0, 10]);
             const { transformedData } = applyTableCalculation(data, 'value', 'pct_diff_from_prev', 'Sales');
-            expect(transformedData[1].value).toBe(0); // can't divide by 0
+            expect(transformedData[1].value).toBeNull(); // 0 to 10 has no percentage; "0%" would say nothing changed
             expect(Number.isNaN(transformedData[1].value)).toBe(false);
         });
     });

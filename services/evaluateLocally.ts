@@ -373,6 +373,7 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
             // ═══════════════════════════════════════════════════════════════════
             const notices: string[] = [];
             let comparisonTotals: { now: number | null; before: number | null } | undefined;
+            let comparisonDates: { start: string; end: string } | undefined;
             if (query.comparison) {
                 const outcome = applyComparison({
                     data,
@@ -388,6 +389,7 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                 });
                 notices.push(...outcome.notices);
                 comparisonTotals = outcome.totals;
+                comparisonDates = outcome.totals && outcome.window ? { start: outcome.window.start, end: outcome.window.end } : undefined;
             }
             if (result.undatedRows) notices.push(`${result.undatedRows.toLocaleString('en-GB')} row${result.undatedRows === 1 ? ' has' : 's have'} no date, so ${result.undatedRows === 1 ? 'it is' : 'they are'} not on this timeline.`);
 
@@ -428,6 +430,8 @@ export const evaluateLocally = (dq: QuestionTemplate, rows: any[], mapping: Cano
                 yLabel: yLabelStr, sql,
                 ...(notices.length ? { notices } : {}),
                 ...(comparisonTotals ? { comparisonTotals } : {}),
+                ...(comparisonDates ? { comparisonDates } : {}),
+                overall: executeQueryPlan({ ...plan, dimensions: [], metrics: [plan.metrics[0]], orderBy: [], limit: undefined, filters: { ...plan.filters, group: [] } }, rows).data[0]?.[planMetricKey] ?? null,
                 ...(result.allGroups ? { allGroups: result.allGroups } : {}),
                 ...(calculatedSql ? { calculatedSql } : {}),
                 ...(secMetrics.length > 0 ? { secondaryYKeys: secMetrics, axisMode: finalAxisMode } : {})
