@@ -286,7 +286,8 @@ export function validatePost(result: AnalysisResult, dataset?: Dataset): Validat
     }
 
     // 3. Key presence
-    if (result.xKey && result.data.length > 0 && !(result.xKey in result.data[0])) {
+    // One overall figure has no axis: that is the answer, not a fault in it.
+    if (result.xKey && result.config?.dimension && result.data.length > 0 && !(result.xKey in result.data[0])) {
         checks.push({
             name: 'X-Key Presence',
             status: 'fail',

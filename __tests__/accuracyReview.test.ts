@@ -94,6 +94,12 @@ describe('charts and cards', () => {
         expect(result.yKey).toBe('calc_percent_of_total');
         expect(result.data.map((r: any) => [r.product, r.calc_percent_of_total])).toEqual([['Cake', 70], ['Tea', 30]]);
     });
+    it('refreshes a card that is one overall figure', async () => {
+        const dataset: any = { id: 'd', name: 'x', rows: [{ sales: 20 }, { sales: 30 }], totalRows: 2, etlLogs: [], columns: [{ name: 'sales', type: ColumnType.METRIC }] };
+        const card: any = { id: 'c', title: 'Total', width: 'half', result: { data: [], xKey: 'dim', yKey: 'metric', yLabel: '', insight: '', sql: '', vis: 'kpiCard', queryConfig: { metric: 'sales', aggregation: 'SUM', dimension: '' } } };
+        const { result } = await rebuildDashboardItem(card, dataset);
+        expect(result.data[0][result.yKey]).toBe(50);
+    });
     it('takes a top-N share from everything, not from those listed', () => {
         const result: any = { xKey: 'product', yKey: 'sum_sales', yLabel: 'Sales', data: [{ product: 'A', sum_sales: 50 }], allGroups: [{ product: 'A', sum_sales: 50 }, { product: 'B', sum_sales: 50 }], config: { aggregation: 'SUM', limit: 1 } };
         expect(calculatedResult(result, 'percent_of_total').data[0].calc_percent_of_total).toBe(50);
