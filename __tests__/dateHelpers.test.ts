@@ -50,7 +50,8 @@ describe('getDates', () => {
 
     it('calculates last_30_days correctly', () => {
         const dates = getDates('2025-04-10');
-        expect(dates.last_30_days).toBe('2025-03-11');
+        // 12 March to 10 April inclusive is 30 days.
+        expect(dates.last_30_days).toBe('2025-03-12');
     });
 });
 

@@ -13,7 +13,7 @@
 // three consumers and prevents off-by-one bugs.
 // ═══════════════════════════════════════════════════════════════════
 
-import { DateRange } from './dateHelpers';
+import { DateRange, trailingWindowStart } from './dateHelpers';
 
 export interface TimeRange {
     start: string;
@@ -55,9 +55,7 @@ export function resolveTimeRange(
             break;
 
         case 'last_7_days':
-            start = dates.last_7_days || fmt(new Date(Date.UTC(
-                today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 7
-            )));
+            start = trailingWindowStart(dates.today, 7, 'days');
             break;
 
         case 'this_month':
@@ -65,17 +63,12 @@ export function resolveTimeRange(
             break;
 
         case 'last_30_days':
-            start = dates.last_30_days || fmt(new Date(Date.UTC(
-                today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 30
-            )));
+            start = trailingWindowStart(dates.today, 30, 'days');
             break;
 
-        case 'last_90_days': {
-            const d = new Date(today);
-            d.setUTCDate(d.getUTCDate() - 90);
-            start = fmt(d);
+        case 'last_90_days':
+            start = trailingWindowStart(dates.today, 90, 'days');
             break;
-        }
 
         case 'this_quarter': {
             const qMonth = Math.floor(today.getUTCMonth() / 3) * 3;
@@ -105,13 +98,8 @@ export function resolveTimeRange(
                     start = fmt(new Date(Date.UTC(asOfYear - n, 0, 1)));
                     end = fmt(new Date(Date.UTC(asOfYear - 1, 11, 31)));
                 } else {
-                    // TRAILING MODE: rolling window from today
-                    const target = new Date(today);
-                    if (unit === 'days') target.setUTCDate(today.getUTCDate() - n);
-                    else if (unit === 'weeks') target.setUTCDate(today.getUTCDate() - n * 7);
-                    else if (unit === 'months') target.setUTCMonth(today.getUTCMonth() - n);
-                    else if (unit === 'years') target.setUTCFullYear(today.getUTCFullYear() - n);
-                    start = fmt(target);
+                    // TRAILING MODE: rolling window that ends on, and includes, today
+                    start = trailingWindowStart(dates.today, n, unit);
                 }
             }
             break;
