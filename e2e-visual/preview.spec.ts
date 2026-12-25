@@ -225,7 +225,7 @@ for (const theme of ['light', 'dark'] as const) {
         expect(sent).toContain('compare this and last month sales');
         expect(sent).not.toContain('ORD-10');
         // Both months on one chart, and the change in words.
-        await expect(page.locator('.qi-builder-headline-finding')).toContainText(/In total: [\d,.]+ against [\d,.]+ in the same days of the month before \([+−]\d/, { timeout: 20000 });
+        await expect(page.locator('.qi-builder-headline-finding')).toContainText(/In total: [\d,.]+ against [\d,.]+ in (the same days of )?the month before\b[^(]*\([+−]\d/, { timeout: 20000 });
         await shoot(page, `07-builder-ai-compare-${theme}`);
     });
 

@@ -75,6 +75,9 @@ function headlineQuestion(sentence: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** The question on screen per dataset, for this visit only (never saved to the browser). */
+const builderMemory = new Map<string, { config: any; chartType: any; timestamp: number }>();
+
 export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset, formatting, onUpdateFormatting, onPin, initialConfig, editingItemId, onSaveBackToDashboard, onCancelEdit, onLiveRefresh, isLiveRefreshing, refreshSchedule, onScheduleChange, isActive = true, onReset }) => {
     // With several date columns, "Date field" decides which one questions, warnings and
     // row lists use. It used to change only what "today" means.
@@ -118,14 +121,11 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset
         setPreferredBuilderWidth(clampBuilderSplit(clientX - rect.left, rect.width));
     };
 
-    // ── Session persistence key (scoped to dataset) ──
+    // ── The question on screen, kept while moving around the app (per dataset) ──
+    // In memory only: opening or reloading the app starts on an empty canvas,
+    // while going to another page and back keeps the chart you were working on.
     const storageKey = `qi_builder_${dataset.id}`;
-    const [savedSession, setSavedSession] = useState<any>(() => {
-        try {
-            const raw = sessionStorage.getItem(storageKey);
-            return raw ? JSON.parse(raw) : null;
-        } catch { return null; }
-    });
+    const [savedSession, setSavedSession] = useState<any>(() => builderMemory.get(storageKey) || null);
 
     const [result, setResult] = useState<AnalysisResult | undefined>(undefined);
     /** Every figure of the answer worked out again from the cleaned rows by a separate calculator. */
@@ -322,27 +322,19 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset
         }
     }, [dataset.version]);
 
-    // ── Persist builder state to sessionStorage on every successful run ──
+    // ── Remember the question on every successful run (for this visit only) ──
     React.useEffect(() => {
-        if (lastRunConfig) {
-            try {
-                sessionStorage.setItem(storageKey, JSON.stringify({
-                    config: lastRunConfig,
-                    chartType,
-                    timestamp: Date.now()
-                }));
-            } catch { /* quota exceeded — ignore */ }
-        }
+        if (lastRunConfig) builderMemory.set(storageKey, { config: lastRunConfig, chartType, timestamp: Date.now() });
     }, [lastRunConfig, chartType, storageKey]);
 
-    // ── Auto-restore from session on mount (browser refresh) ──
+    // ── Back on this page during the same visit: show the question again ──
     React.useEffect(() => {
         if (hasAutoRestoredRef.current) return;
         if (editingItemId) return; // Don't auto-restore when editing a dashboard item
         if (initialConfig) return; // Don't override explicit config from dashboard
         if (savedSession?.config && dataset.rows.length > 0) {
             hasAutoRestoredRef.current = true;
-            console.log('[BuilderView] Restoring session — auto-running saved config');
+            console.log('[BuilderView] Back on the builder — showing the question again');
             // Delay slightly to let QuestionBuilder mount with saved initial values
             const timer = setTimeout(() => handleRun(savedSession.config, { recordHistory: false }), 300);
             return () => clearTimeout(timer);
@@ -631,18 +623,8 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset
         void handleRun(next, options);
     };
 
-    // Open on an answer, not an empty page: the first starting point runs by
-    // itself when there is no earlier session to restore. Once per dataset, so
-    // a deliberate reset stays empty.
-    const autoStartedFor = useRef<string | null>(null);
-    useEffect(() => {
-        if (result || error || isLoading || savedSession?.config || !starters.length || !dataset.rows.length) return;
-        if (autoStartedFor.current === dataset.id) return;
-        autoStartedFor.current = dataset.id;
-        // Not an undoable step: the user hasn't changed anything yet.
-        runStarter(starters[0].config, { startingPoint: true });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [result, error, isLoading, savedSession, starters, dataset.id, dataset.rows.length]);
+    // The builder opens on an empty canvas: nothing runs until the person picks
+    // something (the start panel offers suggested questions to begin from).
 
     /** The starting point the answer on screen came from, if any. */
     const currentStarter = lastRunConfig ? starters.find(starter => configSignature(starter.config) === configSignature(lastRunConfig)) : undefined;
@@ -791,7 +773,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset
         setFreshSession(true);
         setSavedSession(null);
         setBuilderResetVersion(version => version + 1);
-        try { sessionStorage.removeItem(storageKey); } catch { /* unavailable storage */ }
+        builderMemory.delete(storageKey);
 
         // AI SQL can transfer table calculations into the global formatting
         // state. They belong to the old analysis and must not affect the new one.
@@ -1213,7 +1195,7 @@ export const BuilderView: React.FC<BuilderViewProps> = ({ dataset: sourceDataset
                         <ol className="qi-builder-start-steps">
                             <li><span aria-hidden>1</span><div><strong>Show me</strong> what to measure, such as sales, and whether to add it up or average it.</div></li>
                             <li><span aria-hidden>2</span><div><strong>by</strong> how to split it: by product, by month, or leave it as one total.</div></li>
-                            <li><span aria-hidden>3</span><div><strong>Run</strong> it with the <Play className="inline h-3.5 w-3.5 align-[-2px]" aria-label="play" /> button above (or Ctrl+Enter). You get a chart and a sentence saying what it shows.</div></li>
+                            <li><span aria-hidden>3</span><div><strong>See</strong> the chart appear as soon as you pick, with a sentence saying what it shows. There is no button to press.</div></li>
                         </ol>
                         {starters.length > 0 && (
                             <>

@@ -75,8 +75,13 @@ for (const theme of ['light', 'dark'] as const) {
         await higher.scrollIntoViewIfNeeded();
         await shoot(page, `65-column-meaning-${theme}`);
 
-        // ── the Question Builder opens on an answer, with other starting points ──
+        // ── the Question Builder opens on an empty canvas, with suggested starting points ──
         await go(page, 'Question Builder');
+        const start = page.getByRole('region', { name: 'Build a chart in three clicks' });
+        await expect(start).toBeVisible({ timeout: 20000 });
+        await expect(page.locator('.qi-builder-headline-title:visible')).toHaveCount(0); // nothing ran by itself
+        await shoot(page, `63-builder-empty-${theme}`);
+        await start.getByRole('button', { name: 'Revenue month by month' }).click();
         await expect(page.locator('.qi-builder-headline-title:visible')).toBeVisible({ timeout: 20000 });
         const picks = page.locator('.qi-builder-starters:visible');
         await expect(picks.getByRole('button', { name: 'Revenue by product' })).toBeVisible();
@@ -114,6 +119,16 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: 'Compare', exact: true }).first().click();
         await expect(page.locator('.qi-builder-wide:visible')).toContainText('Compare with an earlier period');
         await shoot(page, `83-builder-compare-${theme}`);
+
+        // Another page and back during the same visit: the chart is still there.
+        await go(page, 'Dashboard');
+        await go(page, 'Question Builder');
+        await expect(page.locator('.qi-builder-headline-title:visible')).toContainText(/product/i, { timeout: 20000 });
+        // Opening the app again starts on an empty canvas.
+        await page.reload();
+        await go(page, 'Question Builder');
+        await expect(page.getByRole('region', { name: 'Build a chart in three clicks' })).toBeVisible({ timeout: 20000 });
+        await expect(page.locator('.qi-builder-headline-title:visible')).toHaveCount(0);
     });
 }
 
